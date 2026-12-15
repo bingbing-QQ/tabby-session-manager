@@ -11,7 +11,7 @@ function fixture(profiles=[],logging){
  service.refreshAndRender=async()=>{service.profiles=service.config.store.profiles;service.groups=service.config.store.groups;service.treeModel=null;};
  let counter=0;service.makeId=prefix=>prefix+':fixture-'+(++counter);return service;
 }
-const configured={enabled:true,defaultDirectory:'EXAMPLE-LOG-DIRECTORY',recordCommands:false,timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'YYYY/MM/DD HH:mm:ss.SSS',profileTimestamps:{a:true,b:false,orphan:true}};
+const configured={enabled:true,defaultDirectory:path.join(root,'scratch-logs','EXAMPLE-LOG-DIRECTORY'),recordCommands:false,timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'YYYY/MM/DD HH:mm:ss.SSS',profileTimestamps:{a:true,b:false,orphan:true}};
 const setting=(service,id)=>timestamps.getTimestampSettings(service.config.store.autoSessionLogger,id);
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{

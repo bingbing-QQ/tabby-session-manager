@@ -11,7 +11,7 @@ const CONFIG_KEY = 'sessionManager';
 const HOTKEY_ID = 'toggle-session-manager';
 const SESSION_STYLES=${JSON.stringify(styles)};
 class SessionConfigProvider extends core.ConfigProvider {
-  constructor() {super();this.defaults={sessionManager:{favoriteIds:[],recentConnections:[],confirmProfileIds:[],importEncoding:'auto',sidebarWidth:280,sidebarFontSize:13,sidebarVisible:true,dockMode:'pinned',collapsedList:[],appearanceMode:'layered',accentMode:'theme',colorPreset:'slate',themePreset:'nocturneGlass',language: 'auto',sessionInfoExpanded:false,disconnectAlerts:false,doubleClickDelay:500,syncHostTheme:true,syncTerminalTheme:false,terminalThemeBackup:null,panelColor:'slate',textColor:'light'},hotkeys:{[HOTKEY_ID]:['Ctrl-Alt-S']}};}
+  constructor() {super();this.defaults={sessionManager:{favoriteIds:[],recentConnections:[],confirmProfileIds:[],importEncoding:'auto',sidebarWidth:280,sidebarFontSize:13,sidebarVisible:true,dockMode:'pinned',collapsedList:[],appearanceMode:'layered',accentMode:'theme',colorPreset:'slate',themePreset:'nocturneGlass',language: 'auto',sessionInfoExpanded:false,disconnectAlerts:false,doubleClickDelay:500,syncHostTheme:true,syncTerminalTheme:false,terminalThemeBackup:null,panelColor:'slate',textColor:'light'},hotkeys:{[HOTKEY_ID]:[process.platform==='darwin'?'⌘-⌥-S':'Ctrl-Alt-S']}};}
 }
 SessionConfigProvider.ɵfac=()=>new SessionConfigProvider();
 SessionConfigProvider.ɵprov=coreAngular.ɵɵdefineInjectable({token:SessionConfigProvider,factory:SessionConfigProvider.ɵfac,providedIn:'root'});

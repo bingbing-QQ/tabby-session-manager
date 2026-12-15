@@ -4,7 +4,15 @@
 
 在 Tabby 侧栏管理会话和分组，按窗口控制 SSH 日志，检查端口转发，切换八套主题。打开 **设置 → 会话管理套件**，可以在“常规”“日志”和“外观”三个页签中调整设置。界面支持简体中文和英文。
 
-## 4.1.5 更新
+## 4.1.6-beta.1 跨平台测试版
+
+本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
+
+- Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
+- 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
+- 端口检查保留 Windows 排除范围查询。macOS 和 Linux 可分别借助 `lsof` 和 `ss` 补充占用进程信息。工具缺失或权限不足时，仍显示可确认的本地绑定结果。
+
+## 4.1.5 正式版功能
 
 **按会话启用日志时间戳。** 进入“日志”，打开“时间戳”标题右侧的总开关，再在目标会话一行选择“启用”。总开关默认开启，未配置的会话默认禁用。默认日志示例如下。
 
@@ -24,10 +32,16 @@
 完全退出 Tabby，备份配置和插件目录。在实际用户插件根目录运行以下命令，把示例路径替换为本地安装包路径。
 
 ```powershell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+# Windows PowerShell
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-使用安装 ZIP 时，解压后应直接存在 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js`。请避免同时加载同名旧插件或独立日志插件。详见[安装与回退](docs/INSTALL.md)。
+```sh
+# macOS / Linux
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+请避免重复加载同名旧插件或独立日志插件。详见[安装与回退至 4.1.5](docs/INSTALL.md)。
 
 ## 常用功能
 
@@ -41,7 +55,7 @@ npm.cmd install "D:\Downloads\tabby-session-manager-4.1.5.tgz" --save-exact --ig
 
 ## 验证与数据行为
 
-目标环境为 Windows 上的 Tabby 1.0.238。维护者已在原生 Tabby 中验收 4.1.5-beta.6。自动化覆盖 33 项核心脚本、5 组浏览器模拟宿主检查和 9 组真实 XTerm 解析场景。详见[兼容说明](docs/COMPATIBILITY.md)和[验证记录](docs/VALIDATION-v4.1.5.md)。
+声明的最低 Tabby 版本为 1.0.238。详见[兼容说明](docs/COMPATIBILITY.md)和[上一正式版的 Windows 验证记录](docs/VALIDATION-v4.1.5.md)。
 
 新安装默认开启自动日志，命令输入记录默认关闭。日志是本地明文文件，插件不自动清理日志，也不内置日志上传或遥测。启用输入记录可能写入密码或令牌，请妥善保管配置、日志和凭据。详见[隐私说明](PRIVACY.md)。
 
@@ -52,7 +66,7 @@ node scripts/build.cjs
 node scripts/verify.cjs
 ```
 
-Tabby 提供 Angular 和宿主模块，无需安装旧插件作为运行依赖。可选界面检查使用开发依赖 Playwright 1.62.1 和 Windows Edge，运行 `npm run test:ui`。
+Tabby 提供 Angular 和宿主模块。界面检查依次运行 `npm ci`、`npx playwright install chromium` 和 `npm run test:ui`。Windows 缺少 Playwright Chromium 时可使用本机 Edge。
 
 ## 许可与来源
 

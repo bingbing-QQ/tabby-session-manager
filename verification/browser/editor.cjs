@@ -1,9 +1,9 @@
 const fs=require('fs'),assert=require('assert/strict');
-const {chromium}=require('playwright');
+const {launchBrowser}=require('./launch');
 const path=require('path');const root=path.resolve(__dirname,'../..');const base=path.join(root,'dist')+path.sep;fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});const src=fs.readFileSync(base+'index.js','utf8');
 const klass=src.slice(src.indexOf('class SessionManagerService {'),src.indexOf('SessionManagerService.ɵfac'));
 const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSync(base+'host-theme.css','utf8');
-(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
+(async()=>{const browser=await launchBrowser();try{
  const page=await browser.newPage({viewport:{width:1160,height:840}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('BROWSER',e.message)});
  await page.setContent(`<meta charset="utf-8"><style>[hidden]{display:none!important}body{margin:0;background:#080f1b;color:#cbd6e5;font:13px 'Microsoft YaHei',sans-serif}.tab-bar{height:38px;display:flex;gap:10px;align-items:center;background:#111b2b}tab-header{display:block;padding:8px 20px}terminal-tab{display:block;margin-left:350px;height:770px;background:#080f1b;color:#cbd6e5;padding:20px;font:13px/2 Consolas,monospace}settings-tab{display:block;margin-left:350px;padding:24px}settings-tab[hidden]{display:none}settings-tab .content-box{padding:20px}.form-control{display:block;padding:10px;margin:10px 0;border:1px solid gray}.btn{padding:8px 14px;margin:6px;border:1px solid gray}.modal-content{margin-top:24px;padding:20px}.modal-header{padding:12px}.text-muted{color:gray}.label{position:absolute;right:20px;bottom:10px;font-size:12px;color:#8899aa}</style><app-root><div class="tab-bar"><span>Tabby</span><tab-header class="active">production-api · 窗口 1</tab-header><tab-header>设置</tab-header></div><div class="content main"><terminal-tab><div class="xterm">deploy@production-api:~$ systemctl status api<br>● api.service — Application service<br>　Active: active (running)<br><br>deploy@production-api:~$ ▌</div></terminal-tab><settings-tab hidden><h2>设置</h2><ul class="nav-pills"><li><a class="nav-link active">应用</a>　<a class="nav-link">终端</a></li></ul><div class="content-box"><h3>终端与日志</h3><div class="text-muted">应用内设置界面配色验证</div><input class="form-control" value="D:/TabbyLogs"><button class="btn btn-primary">保存</button><button class="btn btn-secondary">取消</button><div class="modal-content"><div class="modal-header">示例应用内弹窗</div><p>会话与日志管理器</p><input class="form-control" placeholder="搜索会话"><button class="btn btn-primary">确认</button></div></div></settings-tab></div></app-root><div class="label">重写候选版 · Tabby 1.0.238 模拟宿主，非实机截图</div>`);
  await page.addScriptTag({content:`window.tsmContrast=(()=>{const module={exports:{}};${fs.readFileSync(base+'contrast.js','utf8')};return module.exports;})();window.suiteI18n=(()=>{const module={exports:{}};const require=()=>(${fs.readFileSync(base+'locales.json','utf8')});${fs.readFileSync(base+'i18n.js','utf8')};return module.exports;})();window.SessionHostThemeSync=(()=>{const module={exports:{}};const __dirname='.';const require=name=>name==='./contrast'?window.tsmContrast:name==='fs'?{readFileSync:()=>${JSON.stringify(css)}}:{join:()=>''};${controller};return module.exports.SessionHostThemeSync;})();
@@ -20,6 +20,32 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
 
  await page.waitForSelector('.tsm2-panel');
 
+ // The fallback editor must keep serial device names and local directories
+ // distinct from numeric network ports, including on the other OS runners.
+ for (const [type,options,label,before,after,expected] of [
+  ['serial',{port:'COM3',baudrate:115200},'串口设备','COM3','/dev/ttyUSB0',{port:'/dev/ttyUSB0',baudrate:115200}],
+  ['serial',{device:'/dev/ttyUSB0'},'串口设备','/dev/ttyUSB0','/dev/cu.usbserial',{port:'/dev/cu.usbserial'}],
+  ['local',{cwd:'/Users/fixture',args:['-l']},'工作目录','/Users/fixture','/home/fixture/项目 Notes',{cwd:'/home/fixture/项目 Notes',args:['-l']}],
+ ]) {
+  await page.evaluate(({type,options})=>{
+   const record={id:'portable-editor',name:'test target',type,options};
+   config.store.profiles.push(record);svc.showProfileDialog(record);
+  },{type,options});
+  const dialog=page.getByRole('dialog',{name:'会话属性',exact:true});
+  const target=dialog.getByLabel(label,{exact:true});
+  assert(await target.isVisible());assert.equal(await target.inputValue(),before);
+  for (const other of ['主机','端口','用户名',type==='local'?'串口设备':'工作目录']) {
+   assert(await dialog.getByLabel(other,{exact:true}).isHidden(),other+' does not apply to '+type);
+  }
+  await target.fill(after);
+  await dialog.getByRole('button',{name:'保存',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>config.store.profiles.find(p=>p.id==='portable-editor').options),expected);
+  await page.evaluate(async()=>{
+   config.store.profiles=config.store.profiles.filter(p=>p.id!=='portable-editor');await svc.refreshAndRender();
+  });
+ }
+ console.log('PASS serial and local profile editor fields, portable device names, Unicode working directories and retained options');
 
  await page.evaluate(()=>{tabbySettings.EditProfileModalComponent=class{};svc.profilesService={providerForProfile:p=>({id:p.type})};svc.ngbModal={open:()=>{const componentInstance={};window.nativeEditor=componentInstance;return {componentInstance,result:new Promise(r=>window.finishNative=r)}}};window.createPromise=svc.createNativeProfile('');});
  assert.equal(await page.evaluate(()=>nativeEditor.partialProfile.group),'');assert.equal(await page.locator('.tsm2-overlay').count(),0);

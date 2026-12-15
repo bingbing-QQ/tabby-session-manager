@@ -14,13 +14,22 @@ await test('non-sensitive connection changes refresh signature',()=>{
 });
 await test('schema v2 roundtrip preserves nested and slash-containing same-name groups',async()=>{
  const groups=[{id:'a',name:'A / special'},{id:'b',name:'same',parentGroupId:'a'},{id:'c',name:'same',parentGroupId:'a'}];
- const s=fixture([{id:'p',name:'SSH',type:'ssh',group:'c',options:{host:'h',port:22,user:'u',auth:'publicKey',password:'secret',privateKeys:['secret']}},{id:'s',name:'Serial',type:'serial',group:'b',options:{port:'COM3',baudrate:115200,databits:8}},{id:'l',name:'Local',type:'local',options:{cwd:'C:/work',command:'secret',env:{TOKEN:'secret'}}}],groups);
+ const s=fixture([{id:'p',name:'SSH',type:'ssh',group:'c',options:{host:'h',port:22,user:'u',auth:'publicKey',password:'secret',privateKeys:['secret']}},{id:'s',name:'Serial',type:'serial',group:'b',options:{port:'COM3',baudrate:115200,databits:8}},{id:'l',name:'Local',type:'local',options:{cwd:__dirname,command:'secret',env:{TOKEN:'secret'}}}],groups);
  const backup=s.createBackupDocument();assert.equal(backup.schemaVersion,2);assert(!JSON.stringify(backup).includes('secret'));
  const target=fixture();const plan=target.buildBackupImportPlan(backup);await target.applyImportPlan(plan,'skip');
  assert.equal(target.profiles.length,3);assert.equal(target.groups.length,3);
  assert.notEqual(target.profiles[0].group,target.profiles[1].group);
- assert.equal(target.profiles[0].options.auth,'publicKey');assert.equal(target.profiles[1].options.port,'COM3');assert.equal(target.profiles[1].options.baudrate,115200);assert.equal(target.profiles[2].options.cwd,'C:/work');
+ assert.equal(target.profiles[0].options.auth,'publicKey');assert.equal(target.profiles[1].options.port,'COM3');assert.equal(target.profiles[1].options.baudrate,115200);assert.equal(target.profiles[2].options.cwd,__dirname);
  await target.applyImportPlan(target.buildBackupImportPlan(backup),'skip');assert.equal(target.profiles.length,3);assert.equal(target.groups.length,3);
+});
+await test('backup roundtrip preserves POSIX serial device paths and local directories',async()=>{
+ for(const port of ['/dev/ttyUSB0','/dev/cu.usbserial-example']){
+  const original=fixture([{id:'s',name:'Serial',type:'serial',options:{port,baudrate:9600}},{id:'l',name:'Local',type:'local',options:{cwd:'/Users/Example/日志 目录'}}]);
+  const restored=fixture();
+  await restored.applyImportPlan(restored.buildBackupImportPlan(original.createBackupDocument()),'skip');
+  assert.equal(restored.profiles[0].options.port,port);
+  assert.equal(restored.profiles[1].options.cwd,'/Users/Example/日志 目录');
+ }
 });
 await test('legacy schema v1 display paths and external import canonical paths',async()=>{
  const s=fixture();const backup={schemaVersion:1,format:'tabby-session-manager-backup',groups:[{sourceId:'a',name:'A'},{sourceId:'b',name:'B',parentSourceId:'a'}],profiles:[{name:'old',type:'ssh',groupRef:'b',groupPath:'A / B',options:{host:'h',auth:'password'}}]};
@@ -50,6 +59,10 @@ await test('Xshell, SecureCRT, CSV parsers retained',()=>{
  const s=fixture();assert.equal(s.parseCsvRecords('name,host,user\nhello,server,root')[0].host,'server');
  assert.equal(s.parseXshellXsh('[CONNECTION]\nHost=example.com\nPort=22\nProtocol=SSH\n[CONNECTION:AUTHENTICATION]\nUserName=root','hello.xsh','hello.xsh').host,'example.com');
  const record=s.parseSecureCRTIni('S:"Hostname"=example.com\nS:"Protocol Name"=SSH2\nD:"[SSH2] Port"=00000016','hello.ini','hello.ini');assert.equal(record.host,'example.com');
+ for(const relative of ['项目/组 A/server','项目\\组 A\\server']){
+  assert.equal(s.parseXshellXsh('[CONNECTION]\r\nHost=host','server.xsh',relative+'.xsh').folder,'项目/组 A');
+  assert.equal(s.parseSecureCRTIni('S:"Hostname"=host\n','server.ini',relative+'.ini').folder,'项目/组 A');
+ }
 });
 await test('async button prevents repeat submissions and recovers after failure',async()=>{
  let click;global.document={createElement:()=>({setAttribute(){},addEventListener:(name,fn)=>{click=fn}})};

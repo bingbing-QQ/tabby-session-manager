@@ -1,5 +1,19 @@
 # Changelog / 版本记录
 
+## 4.1.6-beta.1 · 跨平台测试 / Cross-platform beta
+
+本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
+
+- Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
+- 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
+- 端口检查保留 Windows 排除范围查询。macOS 和 Linux 可分别借助 `lsof` 和 `ss` 补充占用进程信息。工具缺失或权限不足时，仍显示可确认的本地绑定结果。
+
+This unpublished beta targets Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+
+- Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
+- Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
+- Windows retains excluded port checks. On macOS and Linux, `lsof` and `ss` respectively can identify local port owners. Available bind results remain visible if tools or permissions are missing.
+
 ## 4.1.5
 
 - 新增逐会话 SSH 输出时间戳，提供全局开关、自定义格式和实时预览。保存成功后从后续新行生效，旧行与未完成的行保留原设置。安全备份支持恢复时间戳选项。

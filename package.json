@@ -1,6 +1,6 @@
 {
   "name": "tabby-session-manager",
-  "version": "4.1.5",
+  "version": "4.1.6-beta.1",
   "description": "Bilingual session management, per-window SSH logging, eight themes and port forwarding diagnostics for Tabby",
   "main": "dist/index.js",
   "keywords": [
@@ -51,7 +51,7 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/",
-    "tag": "latest"
+    "tag": "beta"
   },
   "author": {
     "name": "Bingbing (bingbing-QQ)",
@@ -67,6 +67,7 @@
     "url": "https://github.com/bingbing-QQ/tabby-session-manager/issues"
   },
   "devDependencies": {
+    "@xterm/xterm": "5.5.0",
     "playwright": "1.62.1"
   }
 }

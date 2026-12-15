@@ -25,7 +25,7 @@ async function pipeline(responses,preflightError=false){
   if(name==='path'||name==='assert/strict')return require(name);
   if(name==='./npm-runner.cjs')return fakeNpm;
   if(name==='./release-state.cjs')return {validate:()=>{validates++;}};
-  if(name==='./npm-tarball.cjs')return {resolveContainedFile:()=>'/fixture.tgz'};
+  if(name==='./npm-tarball.cjs')return {resolveContainedFile:()=>path.join(__dirname,'../artifacts/npm-release/fixture.tgz')};
   if(name==='./registry-policy.cjs')return require('../scripts/registry-policy.cjs');
   if(name==='./verify-published-version.cjs')return {verifyPublishedVersion:options=>verifyPublishedVersion({...options,sleep:async()=>{},intervalMs:0,maxAttempts:3})};
   throw Error('Unexpected dependency '+name);

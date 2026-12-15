@@ -31,7 +31,7 @@
     profile = this.clone(live);
     const expected = this.fingerprint(profile) + this.connectionTargetKey(profile);
     const options = profile.options || {};
-    if (!(options.host || options.target || options.device) && /待补充主机/.test(String(profile.description || ''))) {
+    if (['ssh', 'telnet'].includes(profile.type) && !(options.host || options.target) && /待补充主机/.test(String(profile.description || ''))) {
       const error = new Error(this.t('此会话尚未填写主机/IP，请先编辑会话。')); if (request && request.throwOnFailure) throw error; this.notify(error.message, 'info'); return null;
     }
     if (!(request && request.confirmed) && this.productionRequired(profile) && !await this.confirm(this.t('生产会话连接确认'), this.connectionSummary(profile) + this.t('\n请确认目标环境及登录用户。'), this.t('确认连接'))) return null;
@@ -89,6 +89,14 @@
 
   profileName(profile) { return typeof suiteI18n !== 'undefined' && suiteI18n.profileName ? suiteI18n.profileName(profile, this.config) : String(profile && profile.name || ''); }
 
+  serialDevice(options) {
+    // Tabby stores a device name in port. Older fallback edits may use device.
+    for (const value of [options?.port, options?.device]) {
+      if (typeof value === 'string' && value.trim()) return value;
+    }
+    return '';
+  }
+
   safeBackupOptions(type, options) {
     const result = {};
     const keys = type === 'serial'
@@ -96,6 +104,11 @@
       : type === 'local' ? ['cwd', 'shellType', 'pauseAfterExit']
       : ['host', 'target', 'port', 'user', 'username', 'auth'];
     keys.forEach(key => { const value = (options || {})[key]; if (['string', 'number', 'boolean'].includes(typeof value) && (typeof value !== 'number' || Number.isFinite(value))) result[key] = typeof value === 'string' ? value.slice(0, 4096) : value; });
+    if (type === 'serial') {
+      const device = this.serialDevice(options);
+      if (device) result.port = device.slice(0, 4096);
+      else delete result.port;
+    }
     return result;
   }
 
@@ -331,9 +344,16 @@
     await this.toggleProfileFlag('confirmProfileIds',profile);this.render();
   }
 
+  connectionAddress(profile, options = this.effectiveConnectionOptions(profile)) {
+    if (profile.type === 'serial') return this.serialDevice(options) || '—';
+    if (profile.type === 'local') return options.cwd || this.t('本地终端');
+    const user = options.user || options.username;
+    const port = options.port || (profile.type === 'ssh' ? 22 : profile.type === 'telnet' ? 23 : '');
+    return (user ? user + '@' : '') + (options.host || options.target || '—') + (port ? ':' + port : '');
+  }
+
   connectionSummary(profile) {
-    const options = this.effectiveConnectionOptions(profile);
-    return this.profileName(profile) + ' · ' + (options.user ? options.user + '@' : '') + (options.host || options.target || options.port || this.t('本地终端')) + (profile.type === 'ssh' || profile.type === 'telnet' ? ':' + (options.port || (profile.type === 'ssh' ? 22 : 23)) : '') + ' · ' + String(profile.type || '').toUpperCase();
+    return this.profileName(profile) + ' · ' + this.connectionAddress(profile) + ' · ' + String(profile.type || '').toUpperCase();
   }
 
   effectiveConnectionOptions(profile) {
@@ -521,8 +541,10 @@
         if (this.fingerprint(this.profileById(profile.id)) !== this.fingerprint(profile)) throw new Error(this.t('批量处理期间会话发生变化，已停止继续修改。'));
         const next = this.clone(profile); next.options = next.options || {};
         if (Object.prototype.hasOwnProperty.call(patch, 'group')) next.group = patch.group || undefined;
-        if (patch.user) next.options.user = patch.user;
-        if (patch.port) next.options.port = Number(patch.port);
+        if (['ssh', 'telnet'].includes(next.type)) {
+          if (patch.user) next.options.user = patch.user;
+          if (patch.port) next.options.port = Number(patch.port);
+        }
         written.push({ before: profile, after: this.clone(next) });
         if (this.profilesService && typeof this.profilesService.writeProfile === 'function') await this.profilesService.writeProfile(next);
         else { const index = this.liveProfiles().findIndex(item => item.id === next.id); this.config.store.profiles[index] = next; }
@@ -697,6 +719,7 @@
   logStateLabel(info) {
     if (!info) return this.t('等待连接');
     if (info.stopping) return this.t('正在停止…');
+    if (info.errorCode === 'INVALID_LOG_DIRECTORY') return this.t('日志目录无效');
     if (info.errorCode) return info.errorCode === 'CREATE_LOG_FAILED' ? this.t('无法创建日志') : this.t('写入失败');
     if (info.recording) return info.recordingMode === 'automatic' ? this.t('自动记录中') : this.t('手动记录中');
     return info.temporarilyStopped ? this.t('本次已停止') : this.t('未记录');
@@ -749,7 +772,7 @@
     const name = this.createButton(this.t('窗口 ') + this.windowNumber(tab), this.t('切换到此终端窗口'), () => this.focusWindow(item), 'tsm2-window-name');
     const state = document.createElement('span'); state.className = 'tsm2-window-state' + (info && info.recording ? ' recording' : '') + (info && info.errorCode ? ' failed' : ''); state.textContent = (info && info.recording ? '● ' : '○ ') + this.logStateLabel(info);
     top.append(name, state);
-    const address = document.createElement('div'); address.className = 'tsm2-window-address'; const opts = info && info.connection || this.effectiveConnectionOptions(tab.profile); address.textContent = (opts.user ? opts.user + '@' : '') + (opts.host || opts.target || '') + ':' + (opts.port || 22); address.title = tab.displayTitle || tab.title || address.textContent;
+    const address = document.createElement('div'); address.className = 'tsm2-window-address'; const opts = info && info.connection || this.effectiveConnectionOptions(tab.profile); address.textContent = this.connectionAddress(tab.profile, opts); address.title = tab.displayTitle || tab.title || address.textContent;
     const bottom = document.createElement('div'); bottom.className = 'tsm2-window-bottom';
     const time = document.createElement('span'); time.textContent = info && info.connectedAt ? new Date(info.connectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + this.t(' 连接') : this.t('连接状态待确认');
     const actions = document.createElement('span'); actions.className = 'tsm2-window-actions';
@@ -793,7 +816,7 @@
     const body = document.createElement('div'); body.id = 'tsm2-info-body'; body.className = 'tsm2-info-body'; body.hidden = !expanded; section.appendChild(body);
     if (!expanded) return;
     if (!tab) { this.renderProfileDetails(body); return; }
-    const status = document.createElement('div'); status.className = 'tsm2-current-log-status' + (info && info.recording ? ' recording' : '') + (conflict || info && info.errorCode ? ' failed' : ''); status.setAttribute('aria-live', 'polite'); status.textContent = conflict ? this.t('日志插件冲突') : this.logStateLabel(info); status.title = conflict ? this.t('检测到独立日志插件，请退出 Tabby 后移出旧插件。') : info && info.errorCode || ''; body.appendChild(status);
+    const status = document.createElement('div'); status.className = 'tsm2-current-log-status' + (info && info.recording ? ' recording' : '') + (conflict || info && info.errorCode ? ' failed' : ''); status.setAttribute('aria-live', 'polite'); status.textContent = conflict ? this.t('日志插件冲突') : this.logStateLabel(info); status.title = conflict ? this.t('检测到独立日志插件，请退出 Tabby 后移出旧插件。') : info?.errorCode === 'INVALID_LOG_DIRECTORY' ? this.t('Invalid log directory for this system') : info && info.errorCode || ''; body.appendChild(status);
     this.renderProfileDetails(body);
     const path = info && (info.outputPath || info.lastOutputPath);
     if (path) { const file = document.createElement('div'); file.className = 'tsm2-current-log-file'; file.textContent = path.split(/[\\/]/).pop(); file.title = path; body.appendChild(file); }

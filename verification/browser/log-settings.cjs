@@ -1,9 +1,9 @@
 const fs=require('fs'),assert=require('assert/strict');
-const {chromium}=require('playwright');
+const {launchBrowser}=require('./launch');
 const path=require('path');const root=path.resolve(__dirname,'../..');const base=path.join(root,'dist')+path.sep;fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});const src=fs.readFileSync(base+'index.js','utf8');
 const klass=src.slice(src.indexOf('class SessionManagerService {'),src.indexOf('SessionManagerService.ɵfac'));
 const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSync(base+'host-theme.css','utf8');
-(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
+(async()=>{const browser=await launchBrowser();try{
  const page=await browser.newPage({viewport:{width:1160,height:840}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('BROWSER',e.message)});
  await page.setContent(`<meta charset="utf-8"><style>[hidden]{display:none!important}body{margin:0;background:#080f1b;color:#cbd6e5;font:13px 'Microsoft YaHei',sans-serif}.tab-bar{height:38px;display:flex;gap:10px;align-items:center;background:#111b2b}tab-header{display:block;padding:8px 20px}terminal-tab{display:block;margin-left:350px;height:770px;background:#080f1b;color:#cbd6e5;padding:20px;font:13px/2 Consolas,monospace}settings-tab{display:block;margin-left:350px;padding:24px}settings-tab[hidden]{display:none}settings-tab .content-box{padding:20px}.form-control{display:block;padding:10px;margin:10px 0;border:1px solid gray}.btn{padding:8px 14px;margin:6px;border:1px solid gray}.modal-content{margin-top:24px;padding:20px}.modal-header{padding:12px}.text-muted{color:gray}.label{position:absolute;right:20px;bottom:10px;font-size:12px;color:#8899aa}</style><app-root><div class="tab-bar"><span>Tabby</span><tab-header class="active">production-api · 窗口 1</tab-header><tab-header>设置</tab-header></div><div class="content main"><terminal-tab><div class="xterm">deploy@production-api:~$ systemctl status api<br>● api.service — Application service<br>　Active: active (running)<br><br>deploy@production-api:~$ ▌</div></terminal-tab><settings-tab hidden><h2>设置</h2><ul class="nav-pills"><li><a class="nav-link active">应用</a>　<a class="nav-link">终端</a></li></ul><div class="content-box"><h3>终端与日志</h3><div class="text-muted">应用内设置界面配色验证</div><input class="form-control" value="D:/TabbyLogs"><button class="btn btn-primary">保存</button><button class="btn btn-secondary">取消</button><div class="modal-content"><div class="modal-header">示例应用内弹窗</div><p>会话与日志管理器</p><input class="form-control" placeholder="搜索会话"><button class="btn btn-primary">确认</button></div></div></settings-tab></div></app-root><div class="label">重写候选版 · Tabby 1.0.238 模拟宿主，非实机截图</div>`);
  await page.addScriptTag({content:`window.tsmContrast=(()=>{const module={exports:{}};${fs.readFileSync(base+'contrast.js','utf8')};return module.exports;})();window.suiteI18n=(()=>{const module={exports:{}};const require=()=>(${fs.readFileSync(base+'locales.json','utf8')});${fs.readFileSync(base+'i18n.js','utf8')};return module.exports;})();window.SessionHostThemeSync=(()=>{const module={exports:{}};const __dirname='.';const require=name=>name==='./contrast'?window.tsmContrast:name==='fs'?{readFileSync:()=>${JSON.stringify(css)}}:{join:()=>''};${controller};return module.exports.SessionHostThemeSync;})();
@@ -24,8 +24,8 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await page.addScriptTag({content:"window.timestampConfig=(()=>{const module={exports:{}};"+fs.readFileSync(base+'timestamp-config.js','utf8')+";return module.exports;})();"});
  await page.addScriptTag({content:"window.timestampLines=(()=>{const module={exports:{}};"+fs.readFileSync(base+'timestamp-lines.js','utf8')+";return module.exports;})();"});
  await page.addScriptTag({content:"window.timestampTools=(()=>{const module={exports:{}};"+fs.readFileSync(base+'timestamp.js','utf8')+";return module.exports;})();"});
- await page.addScriptTag({content:"window.FixtureBuffer=class extends Uint8Array{static alloc(n){return new this(n)}static byteLength(text){return new TextEncoder().encode(text).length}static isBuffer(value){return value instanceof this}static from(value){return new this(typeof value==='string'?new TextEncoder().encode(value):value)}toString(){return new TextDecoder().decode(this)}};window.process={env:{APPDATA:'C:/Fixture'}};window.memoryFS=new Map();window.fakeFS={promises:{readdir:async()=>[],lstat:async()=>({isFile:()=>true,isSymbolicLink:()=>false,size:1,mtime:new Date()})},readFileSync:p=>{if(!memoryFS.has(p))throw Error('ENOENT');return memoryFS.get(p)},existsSync:p=>memoryFS.has(p),mkdirSync(){},writeFileSync:(p,v)=>memoryFS.set(p,v),renameSync:(a,b)=>{memoryFS.set(b,memoryFS.get(a));memoryFS.delete(a)},unlinkSync:p=>memoryFS.delete(p)};window.pathStub={join:(...p)=>p.join('/'),dirname:p=>p.slice(0,p.lastIndexOf('/'))};window.logCore=(()=>{const module={exports:{}};const require=name=>({'buffer':{Buffer:FixtureBuffer},'fs':fakeFS,'path':pathStub,'os':{homedir:()=>'C:/TestUser'},'crypto':{randomBytes:()=>({toString:()=>'abcdef123456'})},'string_decoder':{StringDecoder:class{}},'./i18n':window.suiteI18n,'./timestamp':window.timestampTools,'./timestamp-lines':window.timestampLines,'./timestamp-config':window.timestampConfig}[name]);"+fs.readFileSync(base+'logging-core.js','utf8')+"return module.exports;})();window.LogSettings=(()=>{const module={exports:{}};const require=name=>({'buffer':{Buffer:FixtureBuffer},'fs':fakeFS,'path':pathStub,'./i18n':window.suiteI18n,'./timestamp':window.timestampTools,'./timestamp-lines':window.timestampLines,'./timestamp-config':window.timestampConfig,'./logging-core':logCore,'./suite-settings-ui':window.suiteSettingsUI}[name]);"+fs.readFileSync(base+'logging-settings.js','utf8')+";return module.exports.AutoLoggerSettingsTabComponent;})();"});
- await page.evaluate(()=>{config.store.autoSessionLogger=logCore.defaults('C:/TestUser');config.store.autoSessionLogger.collapsedGroups={prod:false};window.saveCount=0;config.save=async()=>{saveCount++};const host=document.querySelector('settings-tab');host.hidden=false;document.querySelector('terminal-tab').hidden=true;window.logSettings=new LogSettings(config,{dialog:{showOpenDialog:async()=>({filePaths:['C:/ChosenLogs']})},shell:{openPath:async()=>''}},null,null,null,{nativeElement:host});logSettings.ngOnInit();logSettings.ngAfterViewInit();});
+ const fixturePath=await require('./log-fixture').installLogFixture(page,base);
+ await page.evaluate(()=>{config.store.autoSessionLogger=logCore.defaults(logModules.os.homedir());config.store.autoSessionLogger.collapsedGroups={prod:false};window.saveCount=0;config.save=async()=>{saveCount++};const host=document.querySelector('settings-tab');host.hidden=false;document.querySelector('terminal-tab').hidden=true;window.logSettings=new LogSettings(config,{dialog:{showOpenDialog:async()=>({filePaths:[fixturePath('ChosenLogs')]})},shell:{openPath:async()=>''}},null,null,null,{nativeElement:host});logSettings.ngOnInit();logSettings.ngAfterViewInit();});
  assert(await page.locator('settings-tab h3').isVisible());assert(await page.locator('#tsm-suite-general').isVisible());assert(await page.locator('#tsm-suite-logging').isHidden());assert.equal(await page.getByRole('tab',{name:'常规',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await page.getByText('顶部标题策略',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'导出脱敏诊断信息',exact:true}).count(),0);await page.getByRole('tab',{name:'日志',exact:true}).click();assert(await page.locator('#tsm-suite-logging').isVisible());assert.equal(await page.locator('#tsm-suite-logging .card').count(),1);assert.equal(await page.getByRole('heading',{name:'会话日志管理',exact:true}).count(),1);assert.equal(await page.getByText('为每个 SSH 会话设置独立的本地日志文件夹。',{exact:true}).count(),0);assert.equal(await page.getByLabel('日志保留天数（0 表示永久）',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'立即清理日志',exact:true}).count(),0);await page.locator('[data-log-count="0"]').click();assert.equal(await page.getByText('日志仅按文件名匹配，不读取内容。同名或重命名日志可查看目录全部日志。',{exact:true}).count(),0);
  await page.evaluate(()=>{window.browseDialogCalls=0;window.browseDialogOriginal=logSettings.electron.dialog.showOpenDialog;logSettings.electron.dialog.showOpenDialog=async(...args)=>{browseDialogCalls++;return browseDialogOriginal(...args);};});
  const emptyBrowseBefore=await page.evaluate(()=>({settings:JSON.stringify(config.store.autoSessionLogger),saves:saveCount,dialogs:browseDialogCalls}));
@@ -49,13 +49,13 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await initialBrowse.click();await page.waitForFunction(()=>logSettings.logsLoading&&!!document.querySelector('.asl-log-panel'));
  const draftSaves=await page.evaluate(()=>saveCount);
  const draftDirectory=page.locator('.asl-profile-directory input').first();
- await draftDirectory.fill('C:/StillTyping');
+ await draftDirectory.fill(fixturePath('StillTyping'));
  await page.evaluate(()=>{window.draftInput=document.querySelector('.asl-profile-directory input');releaseDraftRead([]);});
  await page.waitForFunction(()=>!logSettings.logsLoading);
  assert.equal(await page.evaluate(()=>document.querySelector('.asl-profile-directory input')===draftInput&&document.activeElement===draftInput),true,'Background metadata completion preserves the editor and focus');
- assert.equal(await draftDirectory.inputValue(),'C:/StillTyping');assert.equal(await page.evaluate(()=>saveCount),draftSaves,'Background completion does not submit an unfinished path');
- await draftDirectory.fill('C:/TypedAndCommitted');await draftDirectory.press('Tab');
- await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api==='C:/TypedAndCommitted'&&!logSettings.logsLoading);
+ assert.equal(await draftDirectory.inputValue(),fixturePath('StillTyping'));assert.equal(await page.evaluate(()=>saveCount),draftSaves,'Background completion does not submit an unfinished path');
+ await draftDirectory.fill(fixturePath('TypedAndCommitted'));await draftDirectory.press('Tab');
+ await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api===fixturePath('TypedAndCommitted')&&!logSettings.logsLoading);
  assert.equal(await page.evaluate(()=>saveCount),draftSaves+1,'A user blur still commits exactly once');
  await page.evaluate(()=>{window.draftGate=new Promise(resolve=>window.releaseDraftRead=resolve);logSettings.refreshLogs();});
  await page.waitForFunction(()=>logSettings.logsLoading);
@@ -74,45 +74,45 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  // Main save failures roll back; a failed auxiliary record must not falsely
  // roll back a directory that was already committed to the main configuration.
  await page.evaluate(()=>{window.directorySaveOriginal=config.save;window.directoryWriteOriginal=logSettings.directoryStore.write;window.directoryWriteCalls=0;logSettings.directoryStore.write=(...args)=>{directoryWriteCalls++;return directoryWriteOriginal.apply(logSettings.directoryStore,args);};config.save=async()=>{throw Error('Injected directory config failure');};});
- await draftDirectory.fill('C:/MustNotCommit');await draftDirectory.dispatchEvent('change');
+ await draftDirectory.fill(fixturePath('MustNotCommit'));await draftDirectory.dispatchEvent('change');
  await page.waitForFunction(()=>!document.querySelector('.asl-profile-directory input').disabled&&!![...document.querySelectorAll('.text-danger')].find(e=>e.textContent==='Injected directory config failure'));
- assert.equal(await draftDirectory.inputValue(),'C:/TypedAndCommitted');
- assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),'C:/TypedAndCommitted');assert.equal(await page.evaluate(()=>directoryWriteCalls),0,'A failed main save never writes the auxiliary record');
+ assert.equal(await draftDirectory.inputValue(),fixturePath('TypedAndCommitted'));
+ assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),fixturePath('TypedAndCommitted'));assert.equal(await page.evaluate(()=>directoryWriteCalls),0,'A failed main save never writes the auxiliary record');
  await page.evaluate(()=>{config.save=directorySaveOriginal;logSettings.directoryStore.write=()=>{directoryWriteCalls++;return false;};});
- await draftDirectory.fill('C:/CommittedWithoutRecovery');await draftDirectory.dispatchEvent('change');
+ await draftDirectory.fill(fixturePath('CommittedWithoutRecovery'));await draftDirectory.dispatchEvent('change');
  await page.waitForFunction(()=>!!document.querySelector('.asl-directory-warning'));
- assert.equal(await draftDirectory.inputValue(),'C:/CommittedWithoutRecovery');
- assert.equal(await page.evaluate(()=>logSettings.directoryStore.specific(config.store.profiles[0])),'C:/CommittedWithoutRecovery');
+ assert.equal(await draftDirectory.inputValue(),fixturePath('CommittedWithoutRecovery'));
+ assert.equal(await page.evaluate(()=>logSettings.directoryStore.specific(config.store.profiles[0])),fixturePath('CommittedWithoutRecovery'));
  assert((await page.locator('.asl-directory-warning').textContent()).includes('日志目录已保存并生效'));
  await page.evaluate(()=>{config.store.sessionManager.language='en-US';window.dispatchEvent(new Event('tabby-session-suite-language-changed'));});
  assert((await page.locator('.asl-directory-warning').textContent()).includes('Log directory saved and active'));
  await page.evaluate(()=>{config.store.sessionManager.language='zh-CN';window.dispatchEvent(new Event('tabby-session-suite-language-changed'));logSettings.directoryStore.write=directoryWriteOriginal;});
- await page.locator('settings-tab .card input.form-control').first().fill('C:/ProfileLogs');await page.locator('settings-tab .card input.form-control').first().dispatchEvent('change');await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api==='C:/ProfileLogs');
+ await page.locator('settings-tab .card input.form-control').first().fill(fixturePath('ProfileLogs'));await page.locator('settings-tab .card input.form-control').first().dispatchEvent('change');await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api===fixturePath('ProfileLogs'));
  await page.waitForFunction(()=>!document.querySelector('.asl-directory-warning'));
  console.log('PASS R4/R5 directory UI: pending Browse preserves drafts/focus, user blur saves once, late reads preserve selected page, main failure rolls back and auxiliary failure keeps the committed path with bilingual warnings');
- assert(await page.evaluate(()=>[...memoryFS.values()].some(x=>x.includes('C:/ProfileLogs'))));
+ assert(await page.evaluate(()=>[...memoryFS.values()].some(x=>JSON.parse(x).byId.api===fixturePath('ProfileLogs'))));
  // A default directory edit updates inherited-path hints without rebuilding
  // another profile editor, including when the default save completes late.
  const defaultDirectoryInput=page.locator('#tsm-default-log-directory'),defaultBeforeHints=await defaultDirectoryInput.inputValue();
  await draftDirectory.fill('');await draftDirectory.press('Tab');await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api===''&&!logSettings.logsLoading);
- await defaultDirectoryInput.fill('C:/UpdatedDefault');await defaultDirectoryInput.press('Tab');
- await page.waitForFunction(()=>document.querySelector('.asl-profile-directory input').placeholder==='C:/UpdatedDefault'&&!logSettings.logsLoading);
- assert.equal(await draftDirectory.getAttribute('title'),'C:/UpdatedDefault','Empty profile paths show the current default in their tooltip');
+ await defaultDirectoryInput.fill(fixturePath('UpdatedDefault'));await defaultDirectoryInput.press('Tab');
+ await page.waitForFunction(()=>document.querySelector('.asl-profile-directory input').placeholder===fixturePath('UpdatedDefault')&&!logSettings.logsLoading);
+ assert.equal(await draftDirectory.getAttribute('title'),fixturePath('UpdatedDefault'),'Empty profile paths show the current default in their tooltip');
  await page.evaluate(()=>{window.defaultSyncSaveOriginal=config.save;config.save=async()=>{await new Promise(resolve=>window.releaseDefaultSave=resolve);return defaultSyncSaveOriginal();};});
- await defaultDirectoryInput.fill('C:/DefaultAfterWait');await defaultDirectoryInput.press('Tab');await page.waitForFunction(()=>typeof releaseDefaultSave==='function');
- await draftDirectory.fill('C:/InProgress');await page.evaluate(()=>{window.defaultSyncDraftInput=document.querySelector('.asl-profile-directory input');releaseDefaultSave();});
- await page.waitForFunction(()=>document.querySelector('.asl-profile-directory input').placeholder==='C:/DefaultAfterWait'&&!logSettings.logsLoading);
+ await defaultDirectoryInput.fill(fixturePath('DefaultAfterWait'));await defaultDirectoryInput.press('Tab');await page.waitForFunction(()=>typeof releaseDefaultSave==='function');
+ await draftDirectory.fill(fixturePath('InProgress'));await page.evaluate(()=>{window.defaultSyncDraftInput=document.querySelector('.asl-profile-directory input');releaseDefaultSave();});
+ await page.waitForFunction(()=>document.querySelector('.asl-profile-directory input').placeholder===fixturePath('DefaultAfterWait')&&!logSettings.logsLoading);
  assert.equal(await page.evaluate(()=>document.querySelector('.asl-profile-directory input')===defaultSyncDraftInput&&document.activeElement===defaultSyncDraftInput),true,'A delayed default save preserves the other active editor');
- assert.equal(await draftDirectory.inputValue(),'C:/InProgress');assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),'','Hint synchronization does not submit another profile draft');
+ assert.equal(await draftDirectory.inputValue(),fixturePath('InProgress'));assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),'','Hint synchronization does not submit another profile draft');
  await page.evaluate(()=>{config.save=defaultSyncSaveOriginal;});await draftDirectory.fill('');await draftDirectory.press('Tab');
  await defaultDirectoryInput.fill(defaultBeforeHints);await defaultDirectoryInput.press('Tab');await page.waitForFunction(value=>config.store.autoSessionLogger.defaultDirectory===value&&!logSettings.logsLoading,defaultBeforeHints);
- await draftDirectory.fill('C:/ProfileLogs');await draftDirectory.press('Tab');await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api==='C:/ProfileLogs'&&!logSettings.logsLoading);
+ await draftDirectory.fill(fixturePath('ProfileLogs'));await draftDirectory.press('Tab');await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories.api===fixturePath('ProfileLogs')&&!logSettings.logsLoading);
  console.log('PASS default directory hints: manual changes and delayed saves update inherited paths while preserving another active draft');
  for(const key of ['liquidGlass','modernGradient','warmFrost','ghibliSky','playfulNeo']){await page.evaluate(key=>{svc.themePreset=key;svc.applyAppearance()},key);assert.equal(await page.locator('settings-tab input.form-control').first().evaluate(e=>getComputedStyle(e).textShadow),'none');}
  await page.evaluate(()=>{config.store.sessionManager.language='en-US';window.dispatchEvent(new Event('tabby-session-suite-language-changed'))});assert.equal(await page.locator('settings-tab h3').textContent(),'Tabby Session Suite');
  await page.getByRole('button',{name:'Collapse All',exact:true}).click();assert.equal(await page.locator('settings-tab .card').count(),0);await page.getByRole('button',{name:'Expand All',exact:true}).click();assert.equal(await page.locator('settings-tab .card').count(),1);
- await page.locator('settings-tab').getByRole('button',{name:'Browse',exact:true}).first().click();await page.waitForFunction(()=>config.store.autoSessionLogger.defaultDirectory==='C:/ChosenLogs');
- assert.equal(await defaultDirectoryInput.inputValue(),'C:/ChosenLogs');assert.equal(await page.locator('.asl-profile-directory input').first().getAttribute('placeholder'),'C:/ChosenLogs','The default chooser synchronizes profile hints without a full repaint');
+ await page.locator('settings-tab').getByRole('button',{name:'Browse',exact:true}).first().click();await page.waitForFunction(()=>config.store.autoSessionLogger.defaultDirectory===fixturePath('ChosenLogs'));
+ assert.equal(await defaultDirectoryInput.inputValue(),fixturePath('ChosenLogs'));assert.equal(await page.locator('.asl-profile-directory input').first().getAttribute('placeholder'),fixturePath('ChosenLogs'),'The default chooser synchronizes profile hints without a full repaint');
 
 
  await page.evaluate(()=>{config.store.sessionManager.language='zh-CN';window.dispatchEvent(new Event('tabby-session-suite-language-changed'))});
@@ -136,7 +136,7 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await page.getByRole('button',{name:'Restore Original Theme and Colors',exact:true}).click();await page.waitForFunction(()=>config.store.sessionManager.syncHostTheme===false&&config.store.sessionManager.syncTerminalTheme===false);
  assert(await page.getByLabel('Synchronize terminal colors',{exact:true}).isDisabled());
  await page.getByLabel('Apply Theme to Tabby Interface',{exact:true}).check();await page.waitForFunction(()=>config.store.sessionManager.syncHostTheme===true);
- assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),'C:/ProfileLogs');
+ assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.profileDirectories.api),fixturePath('ProfileLogs'));
  await page.getByRole('tab',{name:'General',exact:true}).click();await page.getByLabel('Language',{exact:true}).selectOption('zh-CN');await page.waitForFunction(()=>config.store.sessionManager.language==='zh-CN');
  await page.getByRole('tab',{name:'日志',exact:true}).click();assert(await page.locator('.asl-general').isVisible());
 
@@ -277,8 +277,8 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  assert.equal(await page.locator('.asl-log-row').count(),1);
  assert.equal(await page.locator('.asl-log-count').textContent(),'1');
  assert.equal(await page.locator('.asl-log-panel .asl-directory').count(),0,'Expanded logs do not repeat the profile directory');
- assert.equal(await page.locator('.card>.asl-profile-grid>.asl-profile-directory>.form-control').inputValue(),'C:/ProfileLogs');
- assert.equal(await page.locator('.card>.asl-profile-grid>.asl-profile-directory>.form-control').getAttribute('title'),'C:/ProfileLogs');
+ assert.equal(await page.locator('.card>.asl-profile-grid>.asl-profile-directory>.form-control').inputValue(),fixturePath('ProfileLogs'));
+ assert.equal(await page.locator('.card>.asl-profile-grid>.asl-profile-directory>.form-control').getAttribute('title'),fixturePath('ProfileLogs'));
  assert.equal(await page.locator('.asl-profile-grid .asl-log-count').count(),1);
  assert.equal(await page.locator('.asl-log-toolbar input[type=search]').count(),1);
  const checkExpanded=async()=>{assert.deepEqual(await page.locator('.tsm-log-settings').evaluate(root=>[...root.querySelectorAll('button')].filter(b=>b.scrollWidth>b.clientWidth+2).map(b=>b.textContent)),[])};
@@ -305,7 +305,7 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
      {id:'layout-test',name:'test-server',type:'ssh',group:'prod',options:{host:'192.0.2.12',port:22,user:'test'}},
      {id:'layout-child',name:'nested-session-with-a-long-name',type:'ssh',group:'layout-child-group',options:{host:'192.0.2.13',port:22,user:'test'}}];
    config.store.groups=[...config.store.groups,{id:'layout-child-group',name:'Nested fixtures',parentGroupId:'prod'}];
-   cfg.profileDirectories={...cfg.profileDirectories,'layout-development':'D:/TabbyLogs/development/'+('long-folder/'.repeat(12)),'layout-test':'D:/TabbyLogs/test','layout-child':'D:/TabbyLogs/nested/'+('child-folder/'.repeat(10))};
+   cfg.profileDirectories={...cfg.profileDirectories,'layout-development':fixturePath('TabbyLogs/development/'+('long-folder/'.repeat(12))),'layout-test':fixturePath('TabbyLogs/test'),'layout-child':fixturePath('TabbyLogs/nested/'+('child-folder/'.repeat(10)))};
    cfg.profileTimestamps={...cfg.profileTimestamps,'layout-development':true,'layout-test':false,'layout-child':true};
    cfg.collapsedGroups={...cfg.collapsedGroups,prod:false,'layout-child-group':false};
    window.adaptiveFixtureLogs=[
@@ -314,7 +314,7 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
      {name:'2026-12-13_08-30-00-003_'+('long-output-'.repeat(12))+'_'+logCore.profileLogTag('layout-test')+'_fedcba.log',size:900,mtime:new Date('2026-12-13T00:30:00Z')},
      {name:'2026-12-12_01-00-00-004_other-session_abcdef.log',size:400,mtime:new Date('2026-12-12T01:00:00Z')}];
    fakeFS.promises.readdir=async()=>adaptiveFixtureLogs.map(log=>({name:log.name,isFile:()=>true}));
-   fakeFS.promises.lstat=async file=>{const log=adaptiveFixtureLogs.find(log=>file.endsWith('/'+log.name));return {isFile:()=>true,isSymbolicLink:()=>false,size:log?.size||0,mtime:log?.mtime||new Date(0)};};
+   fakeFS.promises.lstat=async file=>{const log=adaptiveFixtureLogs.find(log=>logModules.path.basename(file)===log.name);return {isFile:()=>true,isSymbolicLink:()=>false,size:log?.size||0,mtime:log?.mtime||new Date(0)};};
    window.openedFixtureFolders=[];logSettings.electron.shell.openPath=async directory=>{openedFixtureFolders.push(directory);return '';};
    memoryFS.set(cfg.profileDirectories['layout-test'],'fixture directory');
    logSettings.logSearch='';logSettings.logSort='newest';
@@ -443,7 +443,7 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  assert.equal(await folderIcon.getAttribute('title'),'Open Log Folder');
  assert.equal(await folderIcon.getAttribute('aria-label'),'Open Log Folder');
  await folderIcon.hover();await folderIcon.click();
- assert.deepEqual(await page.evaluate(()=>openedFixtureFolders),['D:/TabbyLogs/test'],'Folder icon opens the selected profile directory');
+ assert.deepEqual(await page.evaluate(()=>openedFixtureFolders),[fixturePath('TabbyLogs/test')],'Folder icon opens the selected profile directory');
  const filter=page.locator('.asl-log-toolbar input[type=search]');
  await filter.fill('18-00-00');await filter.dispatchEvent('change');
  await page.waitForFunction(()=>logSettings.logSearch==='18-00-00');
@@ -477,9 +477,9 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await directoryPicker.click();await page.waitForFunction(before=>browseDialogCalls===before+1,cancelPickBefore.dialogs);
  assert.deepEqual(await page.evaluate(()=>({settings:JSON.stringify(config.store.autoSessionLogger),directory:logSettings.profileEntries.find(entry=>entry.id==='layout-test').directory,saves:saveCount})),{settings:cancelPickBefore.settings,directory:cancelPickBefore.directory,saves:cancelPickBefore.saves},'Cancelling the directory picker preserves settings and the current directory');
  await page.evaluate(()=>{logSettings.electron.dialog.showOpenDialog=browsePickerBeforeCancel;});
- await directoryPicker.click();await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories['layout-test']==='C:/ChosenLogs'&&!logSettings.logsLoading);
- assert.equal(await selectedProfileRow.locator('.asl-profile-directory input').inputValue(),'C:/ChosenLogs');
- assert.equal(await selectedProfileRow.locator('.asl-profile-directory input').getAttribute('title'),'C:/ChosenLogs');
+ await directoryPicker.click();await page.waitForFunction(()=>config.store.autoSessionLogger.profileDirectories['layout-test']===fixturePath('ChosenLogs')&&!logSettings.logsLoading);
+ assert.equal(await selectedProfileRow.locator('.asl-profile-directory input').inputValue(),fixturePath('ChosenLogs'));
+ assert.equal(await selectedProfileRow.locator('.asl-profile-directory input').getAttribute('title'),fixturePath('ChosenLogs'));
  assert.equal(await page.evaluate(()=>browseDialogCalls),cancelPickBefore.dialogs+2,'Only the directory icon invokes the profile picker');
  assert.equal(await page.locator('.asl-profile-table').first().evaluate(e=>e.scrollLeft),0,'The directory icon and Browse preserve the no-scroll layout');
  await page.locator('.asl-profile-table').first().locator('.asl-profile-grid').filter({has:page.locator('.asl-profile-name',{hasText:'test-server'})}).locator('.asl-timestamp-cell select').selectOption('true');

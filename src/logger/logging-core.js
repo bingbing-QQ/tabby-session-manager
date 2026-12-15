@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),os=require('os'),crypto=require('crypto');
 const {Buffer}=require('buffer');
+const {resolveLogDirectory,mappingLocations}=require('./desktop-paths');
 const {StringDecoder}=require('string_decoder');const suiteI18n=require('./i18n');
 const {DEFAULT_FORMAT,getTimestampSettings,timestampPrefix}=require('./timestamp');
 const {snapshotMetadata,setSnapshot,appendArchive,archiveSnapshot,reconcileSnapshot,serializeLines,decorateFallback}=require('./timestamp-lines');
@@ -61,16 +62,70 @@ function mergeMutableTerminalLines(state,current) {current=Array.isArray(current
 function linesAfterBaseline(lines,basis) {basis=Array.isArray(basis)?basis:[];if(!basis.length)return lines;if(basis.length<=lines.length&&basis.every((line,index)=>line===lines[index]))return lines.slice(basis.length);if(basis.length<=lines.length&&basis.slice(0,-1).every((line,index)=>line===lines[index])&&lines[basis.length-1].startsWith(basis.at(-1))){const continued=lines[basis.length-1].slice(basis.at(-1).length);return [...(continued?[continued]:[]),...lines.slice(basis.length)];}return linesNotCoveredBy(lines,basis);}
 function mergeMirrorBuffer(state,mirror,options={}) {let active;try{active=mirror?.buffer?.active;}catch{return false;}const lines=extractTerminalLines({frontend:{xterm:mirror}});if(lines===null)return false;const type=String(active?.type||(active===mirror?.buffer?.normal?'normal':'alternate')),hardBoundary=options.hardBoundary===true||state.pendingHardBoundary===true;state.bufferSnapshots||=Object.create(null);if(hardBoundary&&type==='normal'&&!lines.some(Boolean)){state.pendingHardBoundary=true;state.bufferSnapshots[type]=lines;return true;}state.pendingHardBoundary=false;if(state.activeBufferType&&state.activeBufferType!==type){archiveSnapshot(state);state.activeBufferType=type;state.activeBaseline=type==='normal'?[...(state.bufferSnapshots.normal||[])]:[];}else if(!state.activeBufferType){state.activeBufferType=type;state.activeBaseline=[];}if(type==='alternate')mergeMutableTerminalLines(state,lines);else mergeTerminalLines(state,linesAfterBaseline(lines,state.activeBaseline),{hardBoundary});state.bufferSnapshots[type]=lines;return true;}
 function transcriptText(state) {const body=[...serializeLines(state.terminalArchive,state.terminalArchiveMetadata),...serializeLines(state.terminalSnapshot,state.terminalSnapshotMetadata)];return state.logHeader+(body.length?body.join('\r\n')+'\r\n':'');}
+function removeView(directory, expiredBefore) {
+  try {
+    const stat=fs.lstatSync(directory);
+    if(!stat.isDirectory()||stat.isSymbolicLink()||stat.mtimeMs>=expiredBefore)return;
+    if(typeof process.getuid==='function'&&(stat.uid!==process.getuid()||(stat.mode&0o077)))return;
+    // Shared /tmp may contain unrelated directories. Never recursively remove a tree.
+    const entries=fs.readdirSync(directory,{withFileTypes:true});
+    if(entries.length===1&&entries[0].isFile()&&/__view_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{3}\.(?:log|txt)$/i.test(entries[0].name)){
+      fs.unlinkSync(path.join(directory,entries[0].name));
+    }
+    fs.rmdirSync(directory);
+  }catch{} // Another instance or the viewer may still be using the file.
+}
 async function createFreshViewCopy(file) {
-  const temporaryRoot=os.tmpdir(),now=Date.now();try{for(const entry of fs.readdirSync(temporaryRoot,{withFileTypes:true}))if(entry.isDirectory()&&entry.name.startsWith('tabby-session-view-')){const target=path.join(temporaryRoot,entry.name);try{if(now-fs.statSync(target).mtimeMs>24*60*60*1000)fs.rmSync(target,{recursive:true,force:true});}catch{}}}catch{}const directory=fs.mkdtempSync(path.join(temporaryRoot,'tabby-session-view-')),extension=path.extname(file)||'.log',base=filename(path.basename(file,extension));const copy=path.join(directory,base+'__view_'+stamp(new Date())+extension);await fs.promises.copyFile(file,copy);const timer=setTimeout(()=>{try{fs.rmSync(directory,{recursive:true,force:true});}catch{}},30*60*1000);timer.unref?.();return copy;
+  const temporaryRoot=os.tmpdir(),cutoff=Date.now()-24*60*60*1000;
+  try{
+    for(const entry of await fs.promises.readdir(temporaryRoot,{withFileTypes:true})){
+      if(entry.isDirectory()&&/^tabby-session-view-[a-zA-Z0-9]{6}$/.test(entry.name))removeView(path.join(temporaryRoot,entry.name),cutoff);
+    }
+  }catch{}
+  const directory=fs.mkdtempSync(path.join(temporaryRoot,'tabby-session-view-'));
+  const extension=path.extname(file),base=filename(path.basename(file,extension));
+  const copy=path.join(directory,base+'__view_'+stamp(new Date())+(/^\.(?:txt|log)$/i.test(extension)?extension:'.log'));
+  try{
+    await fs.promises.copyFile(file,copy,fs.constants.COPYFILE_EXCL);
+    if(process.platform!=='win32')await fs.promises.chmod(copy,0o600);
+  }catch(error){removeView(directory,Infinity);throw error;}
+  const timer=setTimeout(()=>removeView(directory,Infinity),30*60*1000);
+  timer.unref?.();
+  return copy;
 }
 class DirectoryStore {
-  constructor(config,options={}) {this.config=config;const home=options.home||os.homedir(),appData=options.appData??process.env.APPDATA;this.home=home;this.files=[appData&&path.join(appData,'Tabby','tabby-session-log-manager.json'),path.join(home,'tabby-session-log-manager.json')].filter(Boolean);}
-  read() {if(this.cache&&Date.now()-this.cacheAt<1000)return this.cache;const out={byId:Object.create(null),byKey:Object.create(null),byName:Object.create(null)};for(const file of this.files)try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const field of Object.keys(out))for(const [key,value]of Object.entries(data[field]||{}))if(typeof value==='string'&&value.trim())out[field][key]=value.trim();}catch{}this.cacheAt=Date.now();this.cache=out;return out;}
-  specific(profile) {const cfg=this.config.store?.autoSessionLogger||{},p=profile.profile||profile,id=String(p.id||''),local=this.read(),o=p.options||p;if(Object.prototype.hasOwnProperty.call(cfg.profileDirectories||{},id)&&typeof cfg.profileDirectories[id]==='string')return cfg.profileDirectories[id].trim();const direct=own(cfg.profileDirectories,id)||own(cfg.profiles,id)?.directory||own(local.byId,normalized(id));if(typeof direct==='string'&&direct.trim())return direct.trim();const key=identity(p);const keyed=own(cfg.profileDirectoryKeys,key)||own(local.byKey,key);if(typeof keyed==='string'&&keyed.trim())return keyed.trim();const candidates=(this.config.store?.profiles||[]).filter(x=>x.type==='ssh'&&normalized(x.name)===normalized(p.name));if(!id&&candidates.length===1&&identity(candidates[0])===key){const known=own(cfg.profileDirectories,candidates[0].id)||own(cfg.profiles,candidates[0].id)?.directory;if(known)return known;}if(candidates.length===1){const named=own(cfg.profileDirectoryNames,normalized(p.name))||own(local.byName,normalized(p.name));if(typeof named==='string')return named;}return '';}
-  directory(profile) {return this.specific(profile)||this.config.store?.autoSessionLogger?.defaultDirectory||path.join(this.home,'TabbyLogs');}
-  persist(data) {let success=false;for(const file of this.files){const temporary=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(temporary,JSON.stringify(data,null,2),{encoding:'utf8',mode:0o600,flag:'wx'});fs.renameSync(temporary,file);success=true;}catch{try{fs.unlinkSync(temporary);}catch{}}}this.cache=data;this.cacheAt=Date.now();return success;}
-  write(profile,directory) {const data=this.read(),id=normalized(profile.id),key=identity(profile);if(id)data.byId[id]=directory;data.byKey[key]=directory;if(!own(data.byName,normalized(profile.name)))data.byName[normalized(profile.name)]=directory;return this.persist(data);}
+  constructor(config, options={}) {
+    this.config=config;
+    this.home=options.home||os.homedir();
+    this.platform=options.platform||process.platform;
+    const locations=mappingLocations(options);
+    this.files=locations.files;
+    this.sources=locations.legacy?[locations.legacy,...this.files]:[...this.files].reverse();
+  }
+  read() {if(this.cache&&Date.now()-this.cacheAt<1000)return this.cache;const out={byId:Object.create(null),byKey:Object.create(null),byName:Object.create(null)};for(const file of this.sources)try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const field of Object.keys(out))for(const [key,value]of Object.entries(data[field]||{}))if(typeof value==='string')out[field][key]=value.trim();}catch{}this.cacheAt=Date.now();this.cache=out;return out;}
+  specific(profile) {
+    const cfg=this.config.store?.autoSessionLogger||{},p=profile.profile||profile,id=String(p.id||'');
+    const local=this.read(),key=identity(p);
+    // An empty entry is an explicit reset. Do not resurrect a previously used
+    // directory from a weaker alias when recovering a moved configuration.
+    const first=(...values)=>values.find(value=>typeof value==='string')?.trim();
+    const direct=first(own(cfg.profileDirectories,id),own(cfg.profiles,id)?.directory,own(local.byId,normalized(id)),
+      own(cfg.profileDirectoryKeys,key),own(local.byKey,key));
+    if(direct!==undefined)return direct;
+    const candidates=(this.config.store?.profiles||[]).filter(x=>x.type==='ssh'&&normalized(x.name)===normalized(p.name));
+    if(candidates.length!==1)return '';
+    if(!id&&identity(candidates[0])===key){
+      const known=first(own(cfg.profileDirectories,candidates[0].id),own(cfg.profiles,candidates[0].id)?.directory);
+      if(known!==undefined)return known;
+    }
+    return first(own(cfg.profileDirectoryNames,normalized(p.name)),own(local.byName,normalized(p.name)))||'';
+  }
+  directory(profile) {
+    const selected=this.specific(profile)||this.config.store?.autoSessionLogger?.defaultDirectory||'~/TabbyLogs';
+    return resolveLogDirectory(selected,this);
+  }
+  persist(data) {let success=false;for(const file of this.files){const temporary=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});fs.writeFileSync(temporary,JSON.stringify(data,null,2),{encoding:'utf8',mode:0o600,flag:'wx'});fs.renameSync(temporary,file);if(file===this.files[0])success=true;}catch{try{fs.unlinkSync(temporary);}catch{}}}this.cache=data;this.cacheAt=Date.now();return success;}
+  write(profile,directory) {const data=this.read(),id=normalized(profile.id),key=identity(profile);if(id)data.byId[id]=directory;data.byKey[key]=directory;const name=normalized(profile.name);if(!(this.config.store?.profiles||[]).some(p=>p.type==='ssh'&&normalized(p.name)===name&&normalized(p.id)!==id))data.byName[name]=directory;return this.persist(data);}
   rename(before,after) {this.cache=null;const data=this.read(),id=normalized(after.id||before.id),directory=own(data.byId,id),oldKey=identity(before),nextKey=identity(after),oldName=normalized(before.name),nextName=normalized(after.name);if(typeof directory!=='string')return true;if(oldKey!==nextKey&&data.byKey[oldKey]===directory)delete data.byKey[oldKey];data.byKey[nextKey]=directory;if(oldName!==nextName&&data.byName[oldName]===directory)delete data.byName[oldName];if(!own(data.byName,nextName))data.byName[nextName]=directory;return this.persist(data);}
 }
 class Recorder {
@@ -91,7 +146,9 @@ class Recorder {
   connect(tab,state,session) {
     if(session===state.session)return;const reconnecting=state.hasConnectedSession===true;if(state.stream)this.closeForSessionChange(state);state.session=session;state.hasConnectedSession=true;state.excludeExistingTerminal=reconnecting;state.sessionKey=crypto.randomBytes(16).toString('hex');state.connectedAt=new Date().toISOString();state.lastOutputPath=null;state.failedRecovery=null;state.temporarilyStopped=false;state.errorCode='';state.command='';
     if(state.destroySubscription)state.destroySubscription.unsubscribe();if(session?.destroyed$?.subscribe)state.destroySubscription=session.destroyed$.subscribe(()=>{if(state.session===session){void this.stopCurrentRecording(state);state.session=null;}});
-    if(session?.output$&&this.shouldLogProfile(tab)){state.stopping=false;const directory=this.getDirectory(tab);try{fs.mkdirSync(directory,{recursive:true});let result;for(let attempt=0;attempt<20;attempt++){result=this.startRecordingToPath(session,tab,state,uniqueLogPath(directory,tab.profile?.name),'automatic');if(result.code!=='FILE_ALREADY_EXISTS')break;}if(!result?.ok)state.errorCode=result?.code;}catch{state.errorCode='WRITE_LOG_FAILED';}}
+    if(session?.output$&&this.shouldLogProfile(tab)){state.stopping=false;const directory=this.getDirectory(tab);
+      if(!directory){state.errorCode='INVALID_LOG_DIRECTORY';return;}
+      try{fs.mkdirSync(directory,{recursive:true,mode:0o700});let result;for(let attempt=0;attempt<20;attempt++){result=this.startRecordingToPath(session,tab,state,uniqueLogPath(directory,tab.profile?.name),'automatic');if(result.code!=='FILE_ALREADY_EXISTS')break;}if(!result?.ok)state.errorCode=result?.code;}catch{state.errorCode='WRITE_LOG_FAILED';}}
   }
   detach(tab) {const s=this.active.get(tab);if(!s)return;for(const sub of s.subscriptions)sub.unsubscribe();s.destroySubscription?.unsubscribe();void this.stopCurrentRecording(s);this.active.delete(tab);this.activeTabs.delete(tab);}
   ngOnDestroy() {for(const tab of [...this.activeTabs])this.detach(tab);this.removeBridge();}
@@ -167,7 +224,7 @@ class Recorder {
   stopCurrentRecording(state) {
     if(state.stopping&&state.stopPromise)return state.stopPromise;const recording=state.recording;if(!recording)return Promise.resolve({ok:true});const key=state.sessionKey;state.previousMode=state.recordingMode;state.stopping=true;this._unsubscribeRecording(state);let promise;promise=(async()=>{const finalized=await this.finalizeRecording(recording);if(state.recording===recording){state.savedTranscript={logHeader:recording.logHeader,terminalArchive:[...(recording.terminalArchive||[])],terminalSnapshot:[...(recording.terminalSnapshot||[])],terminalArchiveMetadata:[...(recording.terminalArchiveMetadata||[])],terminalSnapshotMetadata:[...(recording.terminalSnapshotMetadata||[])],fallbackLine:{...(recording.fallbackLine||{atStart:true})},fallbackMode:recording.fallbackMode||!recording.mirror};state.stream=null;state.recording=null;state.outputPath=null;state.recordingMode='none';}if(state.sessionKey===key)state.stopping=false;if(state.stopPromise===promise)state.stopPromise=null;return finalized?{ok:true}:{ok:false,code:'WRITE_LOG_FAILED'};})();state.stopPromise=promise;return promise;
   }
-  async manualStart(state,tab) {if(state.stream)return {ok:false,code:'CURRENT_LOG_ACTIVE'};if(state.stopping)return {ok:false,code:'LOG_STOPPING'};if(state.busy)return {ok:false,code:'LOG_BUSY'};state.busy=true;const key=state.sessionKey;try{if(state.failedRecovery)await state.failedRecovery.cleanup;if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};let dialog=this.electron.dialog;if(!dialog?.showSaveDialog)try{dialog=require('electron').dialog;}catch{}if(!dialog?.showSaveDialog)return {ok:false,code:'SAVE_DIALOG_UNAVAILABLE'};const result=await dialog.showSaveDialog({title:suiteI18n.t('Save current session log',this.config),defaultPath:uniqueLogPath(this.getDirectory(tab),tab.profile?.name),filters:[{name:suiteI18n.t('Log files',this.config),extensions:['log']}]});if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};if(result?.canceled||!result?.filePath)return {ok:true,canceled:true};return this.startRecordingToPath(state.session,tab,state,result.filePath,'manual');}finally{state.busy=false;}}
+  async manualStart(state,tab) {if(state.stream)return {ok:false,code:'CURRENT_LOG_ACTIVE'};if(state.stopping)return {ok:false,code:'LOG_STOPPING'};if(state.busy)return {ok:false,code:'LOG_BUSY'};state.busy=true;const key=state.sessionKey;try{if(state.failedRecovery)await state.failedRecovery.cleanup;if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};let dialog=this.electron.dialog;if(!dialog?.showSaveDialog)try{dialog=require('electron').dialog;}catch{}if(!dialog?.showSaveDialog)return {ok:false,code:'SAVE_DIALOG_UNAVAILABLE'};const result=await dialog.showSaveDialog({title:suiteI18n.t('Save current session log',this.config),defaultPath:uniqueLogPath(this.getDirectory(tab)||this.directoryStore.home,tab.profile?.name),filters:[{name:suiteI18n.t('Log files',this.config),extensions:['log']}]});if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};if(result?.canceled||!result?.filePath)return {ok:true,canceled:true};return this.startRecordingToPath(state.session,tab,state,result.filePath,'manual');}finally{state.busy=false;}}
   async resume(state,tab) {const file=state.lastOutputPath,key=state.sessionKey;if(!file||!fs.existsSync(file))return {ok:false,code:'NO_PREVIOUS_LOG'};if(state.failedRecovery?.file===file)await state.failedRecovery.cleanup;if(state.sessionKey!==key||state.lastOutputPath!==file||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};return this.startRecordingToPath(state.session,tab,state,file,'resume');}
   async openFreshLogView(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};try{return this.openLocalPath(await createFreshViewCopy(file));}catch{return {ok:false,code:'OPEN_FAILED'};}}
   async openLocalPath(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};let shell=this.electron.shell;if(!shell?.openPath)try{shell=require('electron').shell;}catch{}if(!shell?.openPath)return {ok:false,code:'NO_SHELL'};try{const message=await shell.openPath(file);return message?{ok:false,code:'OPEN_FAILED'}:{ok:true};}catch{return {ok:false,code:'OPEN_FAILED'};}}

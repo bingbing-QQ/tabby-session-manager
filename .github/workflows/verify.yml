@@ -6,27 +6,51 @@ on:
 permissions:
   contents: read
 jobs:
-  windows-checks:
-    runs-on: windows-latest
+  desktop:
+    name: Tabby / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Rebuild from maintained source
-        run: node scripts/build.cjs
-      - name: Run syntax and regression checks
-        run: node scripts/verify.cjs
-      - name: Preview npm package without publishing
-        shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
-          npm pack --dry-run --json --ignore-scripts | Out-File -Encoding utf8 artifacts/pack-preview.json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/check-pack.cjs artifacts/pack-preview.json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+          node scripts/build.cjs
+          git diff --exit-code -- dist
+      - name: Run core tests and check isolated installation and removal
+        run: node scripts/check-desktop.cjs
+      - name: Install locked test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare Linux browser and Chinese fonts
+        if: runner.os == 'Linux'
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Prepare browser on Windows and macOS
+        if: runner.os != 'Linux'
+        run: npx --no-install playwright install chromium
+      - name: Verify simulated UI and XTerm parser
+        env:
+          TABBY_UI_BROWSER: chromium
+          TABBY_USE_PACKAGED_XTERM: '1'
+        run: node scripts/verify-ui.cjs
+      - name: Save validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: npm-pack-preview
-          path: artifacts/pack-preview.json
+          name: validation-${{ matrix.os }}
+          if-no-files-found: warn
+          path: |
+            artifacts/desktop-check/run-*/*.pack-report.json
+            artifacts/*-evidence.json
+            artifacts/tab-bar-contrast.json
 

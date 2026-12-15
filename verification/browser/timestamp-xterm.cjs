@@ -1,32 +1,87 @@
 'use strict';
-// Optional parser integration: reads the already-installed Tabby XTerm bundle.
-// No Tabby process, SSH connection, downloads, or installed-file writes occur.
+// CI requires the pinned npm package. Local runs can independently exercise
+// the parser from a Tabby installation without opening Tabby or connecting SSH.
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert/strict'),crypto=require('crypto');
 const root=path.resolve(__dirname,'../..');
-const bundlePath=process.env.TABBY_TERMINAL_BUNDLE || path.join(process.env.LOCALAPPDATA || os.homedir(), 'Programs', 'Tabby', 'resources', 'builtin-plugins', 'tabby-terminal', 'dist', 'index.js');
-if(!fs.existsSync(bundlePath)) {
-  fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});
-  fs.writeFileSync(path.join(root,'artifacts/timestamp-xterm-evidence.json'),JSON.stringify({status:'SKIP',generatedAt:new Date().toISOString(),bundlePath:path.resolve(bundlePath),reason:'Installed Tabby terminal bundle is unavailable',cases:[]},null,2)+'\n');
-  console.log('SKIP timestamp-xterm: installed Tabby terminal bundle is unavailable; set TABBY_TERMINAL_BUNDLE to run real-parser checks.');
+const packaged=process.env.TABBY_USE_PACKAGED_XTERM==='1';
+const evidenceFile=path.join(root,'artifacts','timestamp-xterm-evidence.json');
+const evidence={
+  status:'RUNNING',generatedAt:new Date().toISOString(),nodeVersion:process.version,platform:process.platform,
+  source:packaged?'npm:@xterm/xterm':'tabby-terminal-bundle',
+  scope:'Actual XTerm parser in Node + Recorder + local filesystem. No real Tabby UI, Electron, SSH server or renderer interaction.',
+  cases:[],
+};
+function saveEvidence() {
+  fs.mkdirSync(path.dirname(evidenceFile),{recursive:true});
+  fs.writeFileSync(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
+}
+
+function packagedParser() {
+  // Do not silently fall back to a global dependency, another install, or a skipped test.
+  const directory=path.join(root,'node_modules','@xterm','xterm');
+  const metadata=path.join(directory,'package.json');
+  if(!fs.existsSync(metadata))throw Error('TABBY_USE_PACKAGED_XTERM=1 requires @xterm/xterm. Install the project dev dependencies with npm ci.');
+  const pkg=JSON.parse(fs.readFileSync(metadata,'utf8'));
+  const expected=require('../../package.json').devDependencies['@xterm/xterm'];
+  assert.equal(pkg.name,'@xterm/xterm');
+  assert.equal(pkg.version,expected,'Installed @xterm/xterm must match the pinned development dependency');
+  const file=require.resolve(directory);
+  evidence.xtermVersion=pkg.version;
+  evidence.moduleSha256=crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  return require(file).Terminal;
+}
+
+function installedParser() {
+  const resourceRoots={
+    win32:process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA,'Programs','Tabby','resources')] : [],
+    darwin:['/Applications/Tabby.app/Contents/Resources'],
+    linux:['/opt/Tabby/resources','/opt/tabby/resources'],
+  };
+  const bundlePath=process.env.TABBY_TERMINAL_BUNDLE || (resourceRoots[process.platform] || [])
+    .map(resources=>path.join(resources,'builtin-plugins','tabby-terminal','dist','index.js'))
+    .find(file=>fs.existsSync(file));
+  if(!bundlePath || !fs.existsSync(bundlePath)) {
+    evidence.status='SKIP';
+    evidence.reason='Installed Tabby terminal bundle is unavailable';
+    return null;
+  }
+  const bundle=fs.readFileSync(bundlePath,'utf8');
+  const marker=bundle.indexOf('!*** ./node_modules/@xterm/xterm/lib/xterm.js');
+  assert(marker>=0,'Installed bundle has no identifiable standalone @xterm/xterm module');
+  const opener='(module) {',start=bundle.indexOf(opener,marker)+opener.length,end=bundle.indexOf('/***/ },',start);
+  assert(start>marker&&end>start,'Installed XTerm module extraction boundary is invalid');
+  const source=bundle.slice(start,end),moduleObject={exports:{}};
+  new Function('module',source)(moduleObject);
+  // Some desktop packages omit their build-time metadata.
+  const metadata=filename=>path.join(path.dirname(bundlePath),'..',filename);
+  const terminalPackage=fs.existsSync(metadata('package.json')) ? JSON.parse(fs.readFileSync(metadata('package.json'),'utf8')) : {};
+  const lock=fs.existsSync(metadata('yarn.lock')) ? fs.readFileSync(metadata('yarn.lock'),'utf8') : '';
+  evidence.terminalPackageVersion=terminalPackage.version || 'unknown';
+  evidence.xtermVersion=lock.match(/"@xterm\/xterm@[^\n]+\r?\n\s+version "([^"]+)"/)?.[1]||'unknown';
+  evidence.moduleSha256=crypto.createHash('sha256').update(source).digest('hex');
+  return moduleObject.exports.Terminal;
+}
+
+let Terminal;
+try {
+  Terminal=packaged?packagedParser():installedParser();
+  if(evidence.status!=='SKIP')assert.equal(typeof Terminal,'function');
+} catch(error) {
+  evidence.status='FAIL';
+  evidence.reason='Cannot load the selected XTerm parser';
+  saveEvidence();
+  throw error;
+}
+saveEvidence();
+if(evidence.status==='SKIP'){
+  console.log('SKIP timestamp-xterm: set TABBY_TERMINAL_BUNDLE to a local Tabby bundle or TABBY_USE_PACKAGED_XTERM=1 for the npm parser.');
   process.exit(0);
 }
-const bundle=fs.readFileSync(bundlePath,'utf8');
-const marker=bundle.indexOf('!*** ./node_modules/@xterm/xterm/lib/xterm.js');
-assert(marker>=0,'Installed bundle has no identifiable standalone @xterm/xterm module');
-const opener='(module) {',start=bundle.indexOf(opener,marker)+opener.length,end=bundle.indexOf('/***/ },',start);
-assert(start>marker&&end>start,'Installed XTerm module extraction boundary is invalid');
-const source=bundle.slice(start,end),moduleObject={exports:{}};
-new Function('module',source)(moduleObject);
-const {Terminal}=moduleObject.exports;
-assert.equal(typeof Terminal,'function');
-const terminalPackage=JSON.parse(fs.readFileSync(path.join(path.dirname(bundlePath),'../package.json'),'utf8'));
-const lock=fs.readFileSync(path.join(path.dirname(bundlePath),'../yarn.lock'),'utf8');
-const xtermVersion=lock.match(/"@xterm\/xterm@[^\n]+\r?\n\s+version "([^"]+)"/)?.[1]||'unknown';
+console.log('Testing '+evidence.source+' '+evidence.xtermVersion+' on '+evidence.platform);
 const {Recorder,defaults}=require('../../dist/logging-core');
 const {timestampPrefix,DEFAULT_FORMAT}=require('../../dist/timestamp');
 const signal=()=>{const handlers=new Set();return {subscribe(fn){handlers.add(fn);return {unsubscribe:()=>handlers.delete(fn)};},next(value){for(const fn of [...handlers])fn(value);}};};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'tabby-real-xterm-'));
-const evidence={status:'RUNNING',generatedAt:new Date().toISOString(),nodeVersion:process.version,bundlePath:path.resolve(bundlePath),terminalPackageVersion:terminalPackage.version,xtermVersion,moduleSha256:crypto.createHash('sha256').update(source).digest('hex'),scope:'Actual XTerm parser in Node + Recorder + local filesystem. No real Tabby UI, Electron, SSH server or renderer interaction.',cases:[]};
 let number=0;
 async function scenario(name,run,options={}) {
   const directory=path.join(base,String(++number));fs.mkdirSync(directory);
@@ -121,9 +176,9 @@ async function scenario(name,run,options={}) {
     assert.equal(after.toString().split('Session    : parser').length-1,1);
     assert.equal(recording.failureCleaned,true);assert.equal(recording.persistTimer,null);
   });
-  console.log('PASS '+evidence.cases.length+' actual XTerm '+xtermVersion+' parser scenarios; see artifacts/timestamp-xterm-evidence.json');
+  console.log('PASS '+evidence.cases.length+' actual XTerm '+evidence.xtermVersion+' parser scenarios ('+evidence.source+'). See artifacts/timestamp-xterm-evidence.json');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{
   evidence.status=process.exitCode?'FAIL':'PASS';
-  fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});fs.writeFileSync(path.join(root,'artifacts/timestamp-xterm-evidence.json'),JSON.stringify(evidence,null,2)+'\n');
+  saveEvidence();
   const resolved=path.resolve(base);assert.equal(path.dirname(resolved),path.resolve(os.tmpdir()));assert(path.basename(resolved).startsWith('tabby-real-xterm-'));fs.rmSync(resolved,{recursive:true,force:true});
 });

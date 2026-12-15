@@ -103,7 +103,7 @@
   }
   scheduleRefresh() {clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>{void this.refreshAndRender().catch(e=>this.notify(e.message,'error'));},40);}
   getConfigSignature() {
-    const select=p=>[p.id,p.name,p.group,p.type,p.color,p.description,...['host','target','port','user','username','device','auth'].map(k=>p.options?.[k])];
+    const select=p=>[p.id,p.name,p.group,p.type,p.color,p.description,...['host','target','port','user','username','device','cwd','auth'].map(k=>p.options?.[k])];
     return JSON.stringify([(this.config?.store?.profiles||[]).map(select),this.config?.store?.groups||[],this.featureState().favoriteIds,this.featureState().recentConnections,this.featureState().confirmProfileIds]);
   }
   refreshIfConfigChanged() {const next=this.getConfigSignature();if(next!==this.configSignature){this.configSignature=next;this.scheduleRefresh();}}
@@ -208,10 +208,26 @@
   exportSafeBackup() {this.downloadTextFile('tabby-sessions.tsm-backup.json',JSON.stringify(this.createBackupDocument(),null,2));}
   normalizeImportRecord(input) {
     const r=input||{},o=r.options||{},type=this.protocolToTabby(r.type||r.protocol||'ssh'),name=this.safeImportText(r.name||r.sessionName||r.session_name||r.host||o.host,256),host=this.safeImportText(r.host||r.hostname||r.ip||r.address||o.host||o.target,512);
+    if(name&&(type==='serial'||type==='local')){
+      const location=type==='serial'?this.serialDevice(r)||this.serialDevice(o):r.cwd??o.cwd??'';
+      if(type==='serial'&&(!location||/^\d+$/.test(location.trim())))return {error:this.t('请填写串口设备，例如 COM3、/dev/cu.usbserial 或 /dev/ttyUSB0。')};
+      if(typeof location!=='string'||location.length>4096||/[\x00-\x1f]/.test(location))return {error:this.t('名称为空或协议不受支持。')};
+      const backupOptions=type==='serial'?{port:location}:location?{cwd:location}:{};
+      return {profile:{name,type,backupOptions,groupPath:this.canonicalGroupPath(r.groupPath||r.folder||r.group||r.path),description:this.safeImportText(r.description||r.comment||r.remarks,2000),color:this.validColor(r.color)}};
+    }
     const raw=r.port??o.port,port=raw==null||raw===''?(type==='ssh'?22:undefined):Number(raw);if(!type||!name||(['ssh','telnet'].includes(type)&&!host&&!r.allowEmptyHost)||port!==undefined&&(!Number.isInteger(port)||port<1||port>65535))return {error:this.t('名称为空或协议不受支持。')};
     return {profile:{name,type,host,port,username:this.safeImportText(r.username||r.user||o.user||o.username,256),groupPath:this.canonicalGroupPath(r.groupPath||r.folder||r.group||r.path),description:this.safeImportText(r.description||r.comment||r.remarks,2000),pendingHost:!host&&!!r.allowEmptyHost,color:this.validColor(r.color)}};
   }
-  profileIdentityKey(p) {const o=p.options||{},text=value=>String(value??'').trim();return [text(p.type||'ssh').toLowerCase(),text(p.name).toLowerCase(),text(o.host||o.target||p.host).toLowerCase(),text(o.port??p.port),text(o.user||o.username||p.username)].join('\u001f');}
+  profileIdentityKey(p) {
+    const o=p.options||p.backupOptions||{},text=value=>String(value??'').trim();
+    const type=text(p.type||'ssh').toLowerCase(),name=text(p.name).toLowerCase();
+    if(type==='serial'||type==='local'){
+      const location=type==='serial'?this.serialDevice(o)||this.serialDevice(p):o.cwd??p.cwd??'';
+      // Preserve case and path separators. Only Windows COM names are case-insensitive.
+      return JSON.stringify([type,name,type==='serial'&&/^com\d+$/i.test(location)?location.toUpperCase():location]);
+    }
+    return [type,name,text(o.host||o.target||p.host).toLowerCase(),text(o.port??p.port),text(o.user||o.username||p.username)].join('\u001f');
+  }
   buildImportPlan(records,sourceLabel,groupPaths=[]) {
     const plan={sourceLabel,groupPaths:[...new Set(groupPaths)],entries:[],conflicts:[],invalid:[]},keys=new Set((this.profiles||[]).map(p=>this.profileIdentityKey(p)));
     (records||[]).slice(0,5000).forEach((r,index)=>{const item=r?.parseError?{error:r.parseError}:this.normalizeImportRecord(r);if(item.error){plan.invalid.push({index:index+1,message:(r?.sourceFile?r.sourceFile+'：':'')+item.error});return;}const key=this.profileIdentityKey(item.profile),entry={index:index+1,profile:item.profile,conflict:keys.has(key),sourceFile:this.safeImportText(r.sourceFile,256)};keys.add(key);plan.entries.push(entry);if(entry.conflict)plan.conflicts.push(entry);});return plan;
@@ -269,7 +285,7 @@
     for(let i=0;i<String(text).length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(!quoted&&c===separator)commit();else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;commit();if(line.some(Boolean))rows.push(line.splice(0));else line.length=0;}else cell+=c;}
     if(quoted)throw Error(this.t('CSV 引号未闭合。'));commit();if(line.some(Boolean))rows.push(line);return rows;
   }
-  csvHeaderKey(value) {const key=String(value).replace(/^\uFEFF/,'').trim().toLowerCase().replace(/[ _-]/g,'');return ({sessionname:'name',会话名称:'name',名称:'name',hostname:'host',主机:'host',地址:'host',ip:'host',username:'user',用户名:'user',端口:'port',protocol:'type',协议:'type',分组:'folder',目录:'folder',备注:'description'})[key]||key;}
+  csvHeaderKey(value) {const key=String(value).replace(/^\uFEFF/,'').trim().toLowerCase().replace(/[ _-]/g,'');return ({sessionname:'name',会话名称:'name',名称:'name',hostname:'host',主机:'host',地址:'host',ip:'host',username:'user',用户名:'user',端口:'port',串口设备:'device',设备:'device',serialdevice:'device',工作目录:'cwd',workingdirectory:'cwd',protocol:'type',协议:'type',分组:'folder',目录:'folder',备注:'description'})[key]||key;}
   parseCsvRecords(text) {const rows=this.parseDelimitedText(text,this.detectCsvDelimiter(text)),headers=(rows.shift()||[]).map(k=>this.csvHeaderKey(k));return rows.map(row=>Object.fromEntries(headers.map((k,i)=>[k,row[i]||''])));}
   async importCsvFromFile() {const files=await this.chooseLocalFiles({accept:'.csv,.txt'});if(files.length)this.showImportPreview(this.buildImportPlan(this.parseCsvRecords(await this.readLocalText(files[0])),files[0].name));}
   decodeSecureCRTString(value) {return String(value??'').replace(/\\([0-7]{3})/g,(_,n)=>String.fromCharCode(parseInt(n,8))).replace(/\\"/g,'"').replace(/\\\\/g,'\\');}

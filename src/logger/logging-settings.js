@@ -6,7 +6,13 @@ const suiteSettingsUI=require('./suite-settings-ui');
 const {DEFAULT_FORMAT,validateTimestampFormat,formatTimestamp}=require('./timestamp');
 const {saveTimestampSettings:saveTimestampConfig,TIMESTAMP_KEYS:timestampKeys}=require('./timestamp-config');
 const {DirectoryStore,profileLogTag,filename,defaults,createFreshViewCopy}=require('./logging-core');
+const {resolveLogDirectory}=require('./desktop-paths');
 const directoryWrites=new WeakMap();
+function queueDirectoryWrite(config, save) {
+  const pending=(directoryWrites.get(config)||Promise.resolve()).then(save,save);
+  directoryWrites.set(config,pending.catch(()=>{}));
+  return pending;
+}
 class AutoLoggerSettingsTabComponent {
   constructor(config,electron,hostWindow,cd,zone,elementRef) {Object.assign(this,{config,electron:electron||{},hostWindow,cd,zone,elementRef});this.profileEntries=[];this.profileGroups=[];this.logSearch='';this.logSort='newest';this.activePage='general';this.directoryStore=new DirectoryStore(config);}
   t(text) {return suiteI18n.t(text,this.config);}
@@ -107,7 +113,7 @@ class AutoLoggerSettingsTabComponent {
       const cfg=this.getConfig(),changes=[];
       const put=(field,key,value)=>{const map=cfg[field]||{};changes.push({field,key,value,expected:field==='profiles'?{...value}:value,before:map[key],present:Object.prototype.hasOwnProperty.call(map,key),mapPresent:Object.prototype.hasOwnProperty.call(cfg,field)});cfg[field]={...map,[key]:value};};
       try{
-        if(directory)fs.mkdirSync(directory,{recursive:true});
+        if(directory)fs.mkdirSync(this.localDirectory(directory),{recursive:true,mode:0o700});
         put('profileDirectories',id,directory);put('profileDirectoryKeys',key,directory);put('profiles',id,{...(cfg.profiles?.[id]||{}),directory,name:entry.name,host:entry.host,port:entry.port,user:entry.user});
         await this.config.save();
       }catch(error){
@@ -131,10 +137,39 @@ class AutoLoggerSettingsTabComponent {
       this.syncDirectoryWarnings();const view=this.logViews?.get(current||entry);if(!this.destroyed&&view?.card.isConnected)view.syncDirectory();
       return {directory,recoverySaved};
     };
-    const pending=(directoryWrites.get(this.config)||Promise.resolve()).then(save,save);directoryWrites.set(this.config,pending.catch(()=>{}));return pending;
+    return queueDirectoryWrite(this.config,save);
   }
-  async pickDefault() {const result=await this.electron.dialog.showOpenDialog(this.hostWindow?.getWindow?.(),{title:this.t('Choose log directory'),properties:['openDirectory','showHiddenFiles','createDirectory']});if(result?.filePaths?.length){const cfg=this.getConfig(),previous=cfg.defaultDirectory;cfg.defaultDirectory=result.filePaths[0];try{await this.config.save();}catch(e){cfg.defaultDirectory=previous;throw e;}this.refreshLogs();}}
-  async pickProfile(entry) {const result=await this.electron.dialog.showOpenDialog(this.hostWindow?.getWindow?.(),{title:this.t('Choose log directory'),properties:['openDirectory','showHiddenFiles','createDirectory']});if(result?.filePaths?.length){await this.setProfileDirectory(entry,result.filePaths[0]);this.refreshLogs();}}
+  localDirectory(value) {
+    const dir=resolveLogDirectory(value,this.directoryStore);
+    if(!dir)throw Error(this.t('Invalid log directory for this system'));
+    return dir;
+  }
+  async chooseDirectory() {
+    const dialog=this.electron.dialog;
+    if(!dialog?.showOpenDialog)throw Error(this.t('Folder picker unavailable'));
+    const parent=this.hostWindow?.getWindow?.();
+    const options={title:this.t('Choose log directory'),properties:['openDirectory','showHiddenFiles','createDirectory']};
+    const result=await (parent?dialog.showOpenDialog(parent,options):dialog.showOpenDialog(options));
+    return result?.canceled?null:result?.filePaths?.[0];
+  }
+  setDefaultDirectory(value) {
+    return queueDirectoryWrite(this.config,async()=>{
+      const cfg=this.getConfig(),previous=cfg.defaultDirectory;
+      const directory=String(value||'').trim()||defaults(this.directoryStore.home||require('os').homedir()).defaultDirectory;
+      fs.mkdirSync(this.localDirectory(directory),{recursive:true,mode:0o700});
+      cfg.defaultDirectory=directory;
+      try{await this.config.save();}catch(error){if(cfg.defaultDirectory===directory)cfg.defaultDirectory=previous;throw error;}
+      this.refreshLogs();
+    });
+  }
+  async pickDefault() {
+    const dir=await this.chooseDirectory();
+    if(dir)await this.setDefaultDirectory(dir);
+  }
+  async pickProfile(entry) {
+    const dir=await this.chooseDirectory();
+    if(dir){await this.setProfileDirectory(entry,dir);this.refreshLogs();}
+  }
   async toggleGroup(group) {const cfg=this.getConfig();cfg.collapsedGroups={...cfg.collapsedGroups,[group.key]:cfg.collapsedGroups?.[group.key]===false};await this.config.save();this.render();}
   async setAllGroupsCollapsed(collapsed) {const cfg=this.getConfig(),previous=cfg.collapsedGroups,map={...previous};for(const group of this.profileGroups){const pending=[group],seen=new Set();while(pending.length){const n=pending.pop();if(seen.has(n))continue;seen.add(n);map[n.key]=collapsed;pending.push(...n.children);}}cfg.collapsedGroups=map;try{await this.config.save();}catch(error){cfg.collapsedGroups=previous;this.render();throw error;}this.render();}
   formatSize(bytes) {const value=Number(bytes)||0;if(value<1024)return value+' B';const units=['KB','MB','GB'];let n=value/1024,i=0;while(n>=1024&&i<2){n/=1024;i++;}return n.toFixed(1)+' '+units[i];}
@@ -159,18 +194,20 @@ class AutoLoggerSettingsTabComponent {
     return catalog;
   }
   async loadLogsForEntry(entry) {
-    const directory=entry.directory||this.getConfig().defaultDirectory,generation=this.logScanGeneration||0;
+    const selected=entry.directory||this.getConfig().defaultDirectory||'~/TabbyLogs';
+    const directory=resolveLogDirectory(selected,this.directoryStore),generation=this.logScanGeneration||0;
+    if(!directory){entry.logs=[];entry.logsScanned=true;entry.logError=this.t('Invalid log directory for this system');return;}
     this.logScanGeneration=generation;this.logCatalogCache||=new Map();
     if(!this.logCatalogCache.has(directory))this.logCatalogCache.set(directory,this.scanLogMetadata(directory,generation));
     const catalog=await this.logCatalogCache.get(directory);
-    if(this.destroyed||generation!==this.logScanGeneration||directory!==(entry.directory||this.getConfig().defaultDirectory))return;
-    const tag=profileLogTag(entry.id),name=filename(entry.name);
+    if(this.destroyed||generation!==this.logScanGeneration||selected!==(entry.directory||this.getConfig().defaultDirectory||'~/TabbyLogs'))return;
+    const tag=profileLogTag(entry.id),name=filename(entry.name).normalize('NFC');
     entry.logs=catalog.rows.filter(log=>{
       if(entry.allDirectoryLogs)return true;
       if(log.name.includes('_'+tag+'_'))return true;
       if(/_p-[a-z0-9]+-[0-9a-f]{8}_/i.test(log.name))return false;
       const modern=/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{3}_(.*)_[0-9a-f]{6,32}\.log$/i.exec(log.name);
-      return modern?modern[1]===name:log.name.endsWith('_'+name+'.log');
+      return modern?modern[1].normalize('NFC')===name:log.name.normalize('NFC').endsWith('_'+name+'.log');
     }).sort((a,b)=>b.mtime-a.mtime);
     entry.logsScanned=true;entry.logError=catalog.errors.join('\n');
   }
@@ -201,10 +238,19 @@ class AutoLoggerSettingsTabComponent {
     for(const view of this.logViews?.values()||[])if(view.card.isConnected)view.syncDirectory();
   }
   async toggleLogs(entry) {entry.logsExpanded=!entry.logsExpanded;this.syncLogEntry(entry);if(entry.logsExpanded){await this.loadLogsForEntry(entry);this.syncLogEntry(entry);}}
-  filteredLogs(entry) {const query=this.logSearch.toLowerCase(),rows=entry.logs.filter(log=>log.name.toLowerCase().includes(query)),sort=this.logSort;return rows.sort((a,b)=>sort==='oldest'?a.mtime-b.mtime:['largest','sizeDesc'].includes(sort)?b.size-a.size:sort==='sizeAsc'?a.size-b.size:['name','nameAsc'].includes(sort)?a.name.localeCompare(b.name):sort==='nameDesc'?b.name.localeCompare(a.name):b.mtime-a.mtime);}
+  filteredLogs(entry) {const query=this.logSearch.normalize('NFC').toLowerCase(),rows=entry.logs.filter(log=>log.name.normalize('NFC').toLowerCase().includes(query)),sort=this.logSort;return rows.sort((a,b)=>sort==='oldest'?a.mtime-b.mtime:['largest','sizeDesc'].includes(sort)?b.size-a.size:sort==='sizeAsc'?a.size-b.size:['name','nameAsc'].includes(sort)?a.name.localeCompare(b.name):sort==='nameDesc'?b.name.localeCompare(a.name):b.mtime-a.mtime);}
   formatDateTime(value) {return new Date(value).toLocaleString();}
-  async viewLog(log) {const copy=await createFreshViewCopy(log.path),message=await this.electron.shell.openPath(copy);if(message)throw Error(message);}
-  async openDirectory(entry) {const dir=typeof entry==='string'?entry:entry.directory||this.getConfig().defaultDirectory;if(fs.existsSync(dir)){const message=await this.electron.shell.openPath(dir);if(message)throw Error(message);}}
+  async openPath(file) {
+    if(!this.electron.shell?.openPath)throw Error(this.t('Cannot open local logs'));
+    const message=await this.electron.shell.openPath(file);
+    if(message)throw Error(message);
+  }
+  async viewLog(log) {await this.openPath(await createFreshViewCopy(log.path));}
+  async openDirectory(entry) {
+    const dir=this.localDirectory(typeof entry==='string'?entry:entry.directory||this.getConfig().defaultDirectory||'~/TabbyLogs');
+    if(!fs.existsSync(dir))throw Error(this.t('Log folder not found'));
+    await this.openPath(dir);
+  }
   render() {
     if(this.destroyed)return;
     try {this.renderContent();}
@@ -375,7 +421,7 @@ class AutoLoggerSettingsTabComponent {
     const general=el('section','asl-general');general.append(el('h5',null,this.t('General')));
     const check=(label,key)=>{const box=el('label','asl-check'),input=el('input');input.type='checkbox';input.checked=key==='recordCommands'?cfg[key]===true:cfg[key]!==false;input.addEventListener('change',guard(async()=>{const old=cfg[key];cfg[key]=input.checked;try{await this.config.save();}catch(e){cfg[key]=old;input.checked=old;throw e;}}));box.append(input,el('span',null,this.t(label)));general.append(box);};
     check('Enable default automatic logging','enabled');
-    const pathInput=el('input','form-control'),pathLabel=el('label','asl-field-label',this.t('Default log directory')),pathBox=el('div','asl-path');pathInput.id='tsm-default-log-directory';pathLabel.htmlFor=pathInput.id;pathInput.value=cfg.defaultDirectory||'';this.defaultDirectoryInput=pathInput;this.defaultDirectoryDisplayed=pathInput.value;pathInput.setAttribute('aria-label',this.t('Default log directory'));pathInput.addEventListener('change',guard(async()=>{const old=cfg.defaultDirectory;cfg.defaultDirectory=pathInput.value;try{await this.config.save();}catch(e){cfg.defaultDirectory=old;pathInput.value=old;throw e;}this.refreshLogs();}));pathBox.append(pathInput,button('Browse',()=>this.pickDefault()));general.append(pathLabel,pathBox,el('small','asl-help text-muted',this.t('Used only when an SSH profile has no specific directory. Existing log files are kept permanently and are never cleaned up by this plugin.')));
+    const pathInput=el('input','form-control'),pathLabel=el('label','asl-field-label',this.t('Default log directory')),pathBox=el('div','asl-path');pathInput.id='tsm-default-log-directory';pathLabel.htmlFor=pathInput.id;pathInput.value=cfg.defaultDirectory||'';this.defaultDirectoryInput=pathInput;this.defaultDirectoryDisplayed=pathInput.value;pathInput.setAttribute('aria-label',this.t('Default log directory'));pathInput.addEventListener('change',guard(async()=>{const draft=pathInput.value;try{await this.setDefaultDirectory(draft);}finally{if(pathInput.value===draft)pathInput.value=cfg.defaultDirectory||'';}}));pathBox.append(pathInput,button('Browse',()=>this.pickDefault()));general.append(pathLabel,pathBox,el('small','asl-help text-muted',this.t('Used only when an SSH profile has no specific directory. Existing log files are kept permanently and are never cleaned up by this plugin.')));
     check('Record submitted command lines','recordCommands');general.append(el('small','asl-help text-warning',this.t('Disabled by default. Enable only when command auditing is required: typed passwords or tokens may be written to local logs.')));general.append(this.renderTimestampSettings(el));loggingPage.append(general);
     const section=el('section'),sectionHeading=el('div','asl-section-heading'),sectionText=el('div'),controls=el('div','asl-controls');sectionText.append(el('h5',null,this.t('会话日志管理')));controls.append(button('Reload',()=>this.refreshProfiles()));
     if(this.profileGroups.length)controls.append(button('Expand all',()=>this.setAllGroupsCollapsed(false)),button('Collapse all',()=>this.setAllGroupsCollapsed(true)));

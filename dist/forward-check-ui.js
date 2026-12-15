@@ -14,7 +14,9 @@ function savedTargets(svc){return svc.liveProfiles().filter(p=>p.type==='ssh'&&!
 const runtime={CONFIGURED:'已配置',LISTENING:'正在监听',CONFLICT:'端口冲突',DISCONNECTED:'连接失效',REMOTE_REGISTERED:'远端已登记'};
 const binding={UNKNOWN:'未能确认',AVAILABLE:'可以监听',EXCLUDED:'系统排除',OCCUPIED:'普通占用',CURRENT_CONNECTION:'当前连接使用',DENIED:'绑定被拒绝',INVALID:'规则无效',REMOTE_ONLY:'需在远端检查',STALE:'对象已变化',CANCELLED:'检查已取消'};
 const explanations={INVALID_TARGET:'本地或远程转发必须指定有效的目标地址和目标端口。',REMOTE_NOT_PROBED:'远程转发监听在服务器端，本工具不登录远端执行检查。',LITERAL_ADDRESS_REQUIRED:'当前仅检查明确的 IPv4 或 IPv6 监听地址，未解析主机名。',INVALID_PORT:'监听端口必须是 1–65535 的整数。',INVALID_RULE_TYPE:'无法识别转发类型。',LISTENER_NOT_BUSINESS_TEST:'已确认当前转发的本地监听，未验证远端业务。',SHARED_SSH_CONNECTION:'此窗口复用了同一个 SSH 连接和转发监听。',OWNERSHIP_UNCONFIRMED:'转发已登记，但无法确认监听属于当前转发。',DENIAL_NOT_CONFIRMED_EXCLUSION:'绑定被拒绝，但未确认命中系统排除范围，不能据此认定端口被占用。',REGISTERED_WITHOUT_VERIFIED_LISTENER:'转发已登记，但没有确认到运行中的本地监听。',MULTIPLE_SELECTED_BINDINGS:'多个所选对象使用同一监听地址和端口，启动独立连接时可能冲突。',TARGET_CHANGED:'检查期间对象已关闭、重连或规则已变化，请重新选择并检查。'};
-const warningLabels={WINDOWS_DETAILS_UNAVAILABLE:'当前平台无法读取 Windows 排除范围和进程信息。',IPV4_EXCLUSIONS_UNAVAILABLE:'未能读取 IPv4 排除范围。',IPV6_EXCLUSIONS_UNAVAILABLE:'未能读取 IPv6 排除范围。',LISTENERS_UNAVAILABLE:'未能读取本地监听进程，普通占用仍通过绑定错误判断。'};
+explanations.LOCAL_BIND_DENIED='系统拒绝了本地绑定，请检查监听地址和端口权限。';
+explanations.OWNER_UNAVAILABLE='端口已被占用，当前权限或系统工具无法确认监听进程。';
+const warningLabels={OWNER_UNAVAILABLE:explanations.OWNER_UNAVAILABLE,IPV4_EXCLUSIONS_UNAVAILABLE:'未能读取 IPv4 排除范围。',IPV6_EXCLUSIONS_UNAVAILABLE:'未能读取 IPv6 排除范围。',LISTENERS_UNAVAILABLE:'未能读取本地监听进程，普通占用仍通过绑定错误判断。'};
 function show(svc){
  const t=text=>svc.t(text),ref=svc.createOverlay(t('端口转发检查'));ref.dialog.classList.add('tsm2-forward-dialog');
  const body=document.createElement('div');body.className='tsm2-dialog-body';let scope='current',targets=[],selected=new Set(),report=null,busy=false,generation=0,page=0;
@@ -52,7 +54,7 @@ const title=document.createElement('strong');title.textContent=row.targetLabel+'
   if(row.runtime==='DISCONNECTED')add(t('SSH 连接已断开，端口可以绑定也不代表转发已经恢复。'));
   if(row.runtime==='CONFIGURED')add(t('规则已保存，但未确认当前对象有运行中的转发。'));
   if(row.binding==='EXCLUDED')add(t('端口命中 Windows 系统排除范围，创建监听会受到限制。'));
-  if(row.binding==='OCCUPIED')add(t('该地址和端口已有监听，请查看占用进程或相关窗口。'));
+  if(row.binding==='OCCUPIED'&&!row.details?.includes('OWNER_UNAVAILABLE'))add(t('该地址和端口已有监听，请查看占用进程或相关窗口。'));
   if(row.binding==='UNKNOWN')add(t('现有信息不足以确认状态，请结合查询提示和错误代码判断。'));
   if(row.excludedRange)add(t('系统排除范围：')+row.excludedRange.start+'–'+row.excludedRange.end);
   for(const owner of row.owners||[])add((owner.process||t('未知进程'))+' · PID '+owner.pid+' · '+owner.address+':'+owner.port);

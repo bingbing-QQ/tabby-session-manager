@@ -1,6 +1,6 @@
 # 隐私与日志 / Privacy and logging
 
-适用于 v4.1.5。插件未发现内置遥测、日志上传或远程代码下载逻辑；这不是对 Tabby 本身、其他插件、SSH 服务器或操作系统网络行为的保证。
+适用于 4.1.6-beta.1 跨平台测试版。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
 
 ## 本机数据
 
@@ -20,7 +20,7 @@
 
 ## 端口检查
 
-仅在主动运行检查时读取运行状态，并可能使用 Windows 的 netsh、PowerShell、netstat 读取排除范围和监听信息。可用性探测短暂创建并关闭本地监听，不访问远端业务，不终止进程，也不修改系统排除范围。
+端口检查按需运行。Windows 可通过 netsh、PowerShell 和 netstat 读取排除范围与监听信息。macOS 和 Linux 可分别通过 lsof 和 ss 查询所选已占用端口的进程信息。权限不足或工具不可用时，进程详情可能缺失。检查可能短暂绑定本地端口，不访问远端业务，不终止进程，不修改系统设置。
 
 导出的检查报告可能包含会话名称、监听和目标地址、进程名称/PID、窗口信息和错误代码，请脱敏后分享。
 
@@ -28,10 +28,10 @@
 
 Logs and exported connection data are local plaintext and may contain secrets. New installations currently enable automatic output logging; input recording defaults to off but can capture sensitive input when enabled. There is no built-in encryption, dedicated ACL or retention cleanup. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
 
-Forwarding diagnostics run on demand and can query Windows metadata or briefly bind a local listener. They do not repair tunnels or contact remote applications. No built-in telemetry or upload mechanism was found in this version; host applications and other plugins have separate behavior.
+On-demand forwarding checks may briefly bind a local port. Windows can query excluded ranges and listeners. macOS and Linux may use lsof and ss respectively to identify the owners of selected occupied ports when permitted. Reports may include names, addresses and process IDs. Redact them before sharing. Safe backups may contain serial device paths and local working directories. See [mapping locations](docs/COMPATIBILITY.md).
 
 
-重写版：新日志文件尝试使用 0600 创建模式；Windows 的实际访问控制仍由系统和目录 ACL 决定，不承诺额外加密。日志映射采用临时文件加重命名，不能据此保证断电绝不丢数据。
+安全备份可能包含串口设备名和本地工作目录。备用映射存储位置详见[兼容说明](docs/COMPATIBILITY.md)。新日志尝试以 0600 模式创建，Windows 实际访问权限受系统与目录 ACL 控制。
 
 
 ## 云同步目录

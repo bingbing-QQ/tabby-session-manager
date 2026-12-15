@@ -3202,5 +3202,45 @@
   "TIMESTAMP_INVALID_DATE": [
     "无法预览此时间。",
     "This date cannot be previewed."
+  ],
+  "系统拒绝了本地绑定，请检查监听地址和端口权限。": [
+    "系统拒绝了本地绑定，请检查监听地址和端口权限。",
+    "The system denied the local bind. Check the listen address and port permissions."
+  ],
+  "端口已被占用，当前权限或系统工具无法确认监听进程。": [
+    "端口已被占用，当前权限或系统工具无法确认监听进程。",
+    "The port is in use. The available permissions or system tools could not identify the listener."
+  ],
+  "串口设备": [
+    "串口设备",
+    "Serial device"
+  ],
+  "工作目录": [
+    "工作目录",
+    "Working directory"
+  ],
+  "请填写串口设备，例如 COM3、/dev/cu.usbserial 或 /dev/ttyUSB0。": [
+    "请填写串口设备，例如 COM3、/dev/cu.usbserial 或 /dev/ttyUSB0。",
+    "Enter a serial device such as COM3, /dev/cu.usbserial or /dev/ttyUSB0."
+  ],
+  "日志目录无效": [
+    "日志目录无效",
+    "Invalid log directory"
+  ],
+  "Invalid log directory for this system": [
+    "请选择本机日志目录，或输入本机绝对路径或以 ~/ 开头的路径。",
+    "Choose a local log folder or enter an absolute path for this system or a path starting with ~/."
+  ],
+  "Log folder not found": [
+    "日志目录尚不存在，请先选择或创建目录。",
+    "The log folder does not exist yet. Choose or create it first."
+  ],
+  "Folder picker unavailable": [
+    "当前环境无法打开目录选择器，请直接输入路径。",
+    "Folder picker unavailable. Enter the path directly."
+  ],
+  "Cannot open local logs": [
+    "无法调用系统默认应用打开日志或目录。",
+    "Cannot open the log or folder with the system default application."
   ]
 }

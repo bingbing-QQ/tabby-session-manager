@@ -216,6 +216,15 @@ test('UTF-8 split characters retain first-byte context while subsequent lines us
   assert.equal(await f.stop(tab),f.prefix(0)+'🙂\r\nOFF\r\n🙂\r\n'+f.prefix(3)+'ON\r\n'+f.prefix(4)+'中文🙂é\r\n');
 });
 
+test('POSIX LF and mixed line endings keep fallback timestamps on the first output of each line',async f=>{
+  f.cfg.profileTimestamps.profile=true;
+  const tab=f.add();
+  f.emit(tab,'deploy@host:~$ ');
+  f.time(1);f.emit(tab,'pwd\n/home/deploy\n\n');
+  f.time(2);f.emit(tab,'完成\r\nok\n');
+  assert.equal(await f.stop(tab),f.prefix(0)+'deploy@host:~$ pwd\n'+f.prefix(1)+'/home/deploy\n\n'+f.prefix(2)+'完成\r\n'+f.prefix(2)+'ok\n');
+});
+
 test('CRLF boundaries, empty rows, ANSI/OSC, progress returns and incomplete UTF-8 finalization',async f=>{
   f.cfg.profileTimestamps.profile=true;const tab=f.add();
   for(const text of ['\r','\n','\x1b[3','1mRED','\x1b[0m\r','\n\r\n','\x1b]0;HIDDEN','\x07VISIBLE','\r\n10%','\r20%','\r30%\r','\n']) f.emit(tab,text);

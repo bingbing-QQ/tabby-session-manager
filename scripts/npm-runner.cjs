@@ -5,9 +5,15 @@ function findCLI(){
  if(process.platform==='win32'){
   const where=spawnSync('where.exe',['npm.cmd'],{encoding:'utf8',timeout:10000});
   if(where.status===0)for(const line of where.stdout.trim().split(/\r?\n/))candidates.push(path.join(path.dirname(line),'node_modules/npm/bin/npm-cli.js'));
+ }else{
+  candidates.push(path.resolve(path.dirname(process.execPath),'../lib/node_modules/npm/bin/npm-cli.js'));
+  for(const dir of (process.env.PATH||'').split(path.delimiter)){
+   if(!path.isAbsolute(dir))continue;
+   try{candidates.push(fs.realpathSync(path.join(dir,'npm')));}catch{}
+  }
  }
  const cli=candidates.find(file=>path.basename(file)==='npm-cli.js'&&fs.existsSync(file));
- if(!cli)throw Error('Cannot locate npm-cli.js. Run this check using npm.cmd run prepare:test.');
+ if(!cli)throw Error('Cannot locate npm-cli.js. Run the script through npm or install npm alongside Node.js.');
  return cli;
 }
 module.exports=function runNpm(args,cwd,{interactive=false}={}){

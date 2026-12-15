@@ -4,7 +4,15 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## What's new in 4.1.5
+## 4.1.6-beta.1 for Windows, macOS and Linux
+
+This unpublished beta targets Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+
+- Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
+- Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
+- Windows retains excluded port checks. On macOS and Linux, `lsof` and `ss` respectively can identify local port owners. Available bind results remain visible if tools or permissions are missing.
+
+## Features from 4.1.5
 
 **Timestamps for selected profiles.** Under Logging, turn on the switch beside Timestamp and select Enabled in the desired profile's row. The global switch defaults to on. Each profile defaults to Disabled until configured. A log using the default format looks like this.
 
@@ -24,10 +32,16 @@ All enabled profiles share one format. [Custom formats](docs/TIMESTAMP-FORMAT.md
 Quit Tabby, back up the configuration and plugin directory, then run this command from the actual user plugin root. Replace the sample path with the location of the downloaded archive.
 
 ```powershell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+# Windows PowerShell
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-For ZIP installation, confirm that `node_modules/tabby-session-manager/package.json` and `node_modules/tabby-session-manager/dist/index.js` exist. Avoid loading a duplicate copy or the former standalone logger. See [installation and rollback](docs/INSTALL.md).
+```sh
+# macOS / Linux
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).
 
 ## Features
 
@@ -41,7 +55,7 @@ The XTerm mirror introduced in 4.1.4 continues to handle Unicode, screen clears,
 
 ## Validation and privacy
 
-The target is Tabby 1.0.238 on Windows. The maintainer accepted 4.1.5-beta.6 in native Tabby. Automated coverage includes 33 core scripts, five browser suites using a simulated host and nine real XTerm parser scenarios. See [compatibility](docs/COMPATIBILITY.md) and the [validation record](docs/VALIDATION-v4.1.5.md).
+The minimum declared Tabby version is 1.0.238. See [compatibility](docs/COMPATIBILITY.md) and the [previous Windows release report](docs/VALIDATION-v4.1.5.md).
 
 New installations enable automatic logging by default and leave command recording off. Logs are local plaintext files. The plugin has no automatic log deletion, log upload or telemetry. Optional command recording can capture passwords or tokens. Protect your configuration, logs and credentials. See [privacy](PRIVACY.md).
 
@@ -52,7 +66,7 @@ node scripts/build.cjs
 node scripts/verify.cjs
 ```
 
-Tabby supplies Angular and host modules. The older plugins are unnecessary. Optional browser checks use Playwright 1.62.1 as a development dependency and Windows Edge. Run `npm run test:ui`.
+Tabby supplies Angular and host modules. For UI checks run `npm ci`, `npx playwright install chromium` and `npm run test:ui`. Windows can use Edge if Playwright Chromium is missing.
 
 ## License and provenance
 
