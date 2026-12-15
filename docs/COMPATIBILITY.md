@@ -1,6 +1,6 @@
 # 兼容与验证 / Compatibility
 
-## 4.1.6-beta.1
+## 4.1.6-beta.2
 
 本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
 

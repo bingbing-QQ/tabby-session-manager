@@ -27,10 +27,17 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
   ['serial',{device:'/dev/ttyUSB0'},'串口设备','/dev/ttyUSB0','/dev/cu.usbserial',{port:'/dev/cu.usbserial'}],
   ['local',{cwd:'/Users/fixture',args:['-l']},'工作目录','/Users/fixture','/home/fixture/项目 Notes',{cwd:'/home/fixture/项目 Notes',args:['-l']}],
  ]) {
-  await page.evaluate(({type,options})=>{
+  const stayedFocused=await page.evaluate(async({type,options,label})=>{
    const record={id:'portable-editor',name:'test target',type,options};
-   config.store.profiles.push(record);svc.showProfileDialog(record);
-  },{type,options});
+   config.store.profiles.push(record);
+   const editor=svc.showProfileDialog(record);
+   const field=[...editor.body.querySelectorAll('label')].find(item=>item.textContent===label).querySelector('input');
+   field.focus();
+   // Let any scheduled initial focus run after immediately selecting a field.
+   await new Promise(resolve=>setTimeout(resolve,0));
+   return document.activeElement===field;
+  },{type,options,label});
+  assert(stayedFocused,'Opening an editor must not steal focus from the selected field');
   const dialog=page.getByRole('dialog',{name:'会话属性',exact:true});
   const target=dialog.getByLabel(label,{exact:true});
   assert(await target.isVisible());assert.equal(await target.inputValue(),before);
@@ -38,6 +45,8 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
    assert(await dialog.getByLabel(other,{exact:true}).isHidden(),other+' does not apply to '+type);
   }
   await target.fill(after);
+  assert.equal(await target.inputValue(),after,'The selected field should receive the whole path');
+  assert.equal(await dialog.getByLabel('名称',{exact:true}).inputValue(),'test target');
   await dialog.getByRole('button',{name:'保存',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>config.store.profiles.find(p=>p.id==='portable-editor').options),expected);

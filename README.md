@@ -4,7 +4,7 @@
 
 在 Tabby 侧栏管理会话和分组，按窗口控制 SSH 日志，检查端口转发，切换八套主题。打开 **设置 → 会话管理套件**，可以在“常规”“日志”和“外观”三个页签中调整设置。界面支持简体中文和英文。
 
-## 4.1.6-beta.1 跨平台测试版
+## 4.1.6-beta.2 跨平台测试版
 
 本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
 
@@ -33,12 +33,12 @@
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 请避免重复加载同名旧插件或独立日志插件。详见[安装与回退至 4.1.5](docs/INSTALL.md)。

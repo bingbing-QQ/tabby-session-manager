@@ -1,5 +1,11 @@
 # Changelog / 版本记录
 
+## 4.1.6-beta.2
+
+修复编辑框刚打开时，延迟的默认聚焦可能抢走串口设备或工作目录输入的问题。保留当前字段的焦点，关闭弹窗时尊重新窗口已经选定的输入框。新增输入内容、会话名称和保存结果检查。
+
+The editor preserves a field selected immediately after opening. Delayed focus restoration also respects a newly focused control. Regression tests check the entered path, unchanged profile name and saved options.
+
 ## 4.1.6-beta.1 · 跨平台测试 / Cross-platform beta
 
 本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。

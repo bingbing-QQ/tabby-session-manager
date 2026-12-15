@@ -4,7 +4,7 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.6-beta.1 for Windows, macOS and Linux
+## 4.1.6-beta.2 for Windows, macOS and Linux
 
 This unpublished beta targets Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
 
@@ -33,12 +33,12 @@ Quit Tabby, back up the configuration and plugin directory, then run this comman
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.1.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).
