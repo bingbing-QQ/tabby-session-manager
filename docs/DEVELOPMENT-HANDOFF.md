@@ -1,6 +1,6 @@
 # 4.1.6 跨平台开发交接
 
-2026-12-15。正式基线为 4.1.5，开发分支为 `codex/cross-platform`，当前测试版为 `4.1.6-beta.3`。目标宿主为 Tabby 1.0.238。Windows 是实机验收平台。macOS 与 Linux 在实机验收前标注实验性支持。
+2026-12-15。4.1.6 从已验收的 4.1.6-beta.3 构建，上一正式版本为 4.1.5。维护者在 Windows 的 Tabby 1.0.238 上试用后反馈未发现问题。macOS 与 Linux 为实验性支持。详见[验证记录](VALIDATION-v4.1.6.md)。
 
 ## 这一版的改动
 
@@ -12,11 +12,11 @@
 
 ## 复验
 
-使用 Node.js 24 和 npm 11。维护源码在 `src/`。提交前检查生成的 `dist/` 和摘要，不手工编辑生成文件。只有确认源码改动后才运行候选版封存命令。复验已有提交时，可跳过封存并用 `git diff --exit-code -- dist` 检查重建结果。
+使用 Node.js 24 和 npm 11。维护源码在 `src/`。下面的检查适用于公开源码。正式构建已封存，重新构建后核对差异即可。保留 `verified-candidate.json` 中的验收版摘要。
 
 ```sh
 node scripts/build.cjs
-node scripts/seal-local-candidate.cjs
+git diff --exit-code -- dist
 node scripts/check-desktop.cjs
 npm ci --ignore-scripts --no-audit --no-fund
 npx --no-install playwright install chromium
@@ -26,9 +26,9 @@ npx --no-install playwright install chromium
 
 重点回归位于 `verification/log-directory-isolation.cjs`、`suite-settings.cjs`、`serial-profile.cjs` 和 `desktop-paths.cjs`。核心脚本由 `scripts/verify.cjs` 自动收集。界面测试使用模拟宿主，解析器在 Node 中运行。两者均不能代替原生验收。
 
-## 发布前
+## 版本交接
 
-1. 对照[自动化记录](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml)核对同一提交的 Windows、Ubuntu、Intel Mac 和 Apple Silicon 任务、实际架构、包摘要及安装卸载结果。排队和取消均不计通过。
-2. 在 Windows 备份插件、配置和映射后安装同一份 TGZ。重启 Tabby，核对已有会话和目录、快捷键、双语主题、测试连接、窗口日志、时间戳、浏览与文件夹操作。记录维护者对本版的验收结果和未覆盖项目。
-3. 通过后将原包保存在本地 `artifacts/accepted-candidate/`，更新稳定版清单、锁文件、验收来源、候选包哈希和发布文档。保留原始候选摘要。构建后执行 `node scripts/seal-stable-release.cjs`，只允许入口横幅与日志头中的版本号变化。重复自动化验证。
-4. 单独核对发布授权、npm 账号、版本可用性和目标提交。正式包、主分支、标签和发行页须对应相同版本。公开仓库和安装包不得包含真实配置、用户日志或本机备份。
+1. 跨平台测试分支为 `codex/cross-platform`。验收构建是 `e26e395`，[第 19 次运行](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021)的四台测试机生成了同一份 TGZ。
+2. 正式版保留验收包的全部运行逻辑，仅替换了两个版本标识。自动化运行中的浏览器页面均使用模拟宿主。Windows 原生验收来自维护者对测试版的实际使用反馈。
+3. 在正式版源码上，`check-desktop.cjs` 会打包、核验安装包清单、在临时目录逐文件验证离线安装并卸载。正式发布另行校验维护者保留的原始候选包。详见[发布流程](PUBLISHING.md)。
+4. 线上状态以 npm 和 GitHub 查询结果为准。本地封存不代表已上传。用户配置、日志、备份、验收包与在线准备凭证都不应提交到仓库。

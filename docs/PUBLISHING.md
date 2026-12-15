@@ -1,6 +1,11 @@
-# 4.1.6 候选版
+# 4.1.6 发布流程
 
-当前候选版的构建、测试和晋级要求见[开发交接](DEVELOPMENT-HANDOFF.md)。执行正式封包前，必须单独记录该候选版的维护者验收结果。请勿套用下方旧版脚本和验收记录。
+Windows 维护者已验收 4.1.6-beta.3，正式构建与验收包的差异见[验证记录](VALIDATION-v4.1.6.md)。构建与离线复验见[开发交接](DEVELOPMENT-HANDOFF.md)。对外说明须保留 macOS 和 Linux 实验性支持及实际测试范围。
+
+1. 在与待发布提交一致的独立维护目录进行在线准备。将原始验收包保留在 `release-readiness.json` 指定的本地路径。脚本会核实其 SHA-256 和全部运行文件。公开源码中不附带原始包。
+2. 用已获维护权限的 npm 账户执行 `node scripts/prepare-npm-release.cjs`。它只检查账户、维护权限、版本占用、构建及隔离安装，不上传。保持在线证明和 `artifacts/npm-release/` 目录配套，证明有效期为 24 小时。请勿把已填入本机证明的 `stable-publication.json` 提交到仓库。
+3. 执行 `node scripts/check-release.cjs`，核对本次 TGZ 与拟上传附件的 SHA-256。核实分支、提交与版本标签目标。确认公开发布后执行 `node scripts/publish-verified-release.cjs --confirm 4.1.6`，脚本只上传已校验的 TGZ。
+4. 如上传结果不明确，先回查 npm 的指定版本、latest 和 tarball 完整性。核实主分支、标签、GitHub Release 和下载附件指向同一构建。避免重复发布。
 
 # 4.1.5 发布流程（历史记录）
 

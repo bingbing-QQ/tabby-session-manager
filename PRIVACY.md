@@ -1,14 +1,14 @@
 # 隐私与日志 / Privacy and logging
 
-适用于 4.1.6-beta.3 跨平台测试版。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
+适用于 4.1.6。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
 
 ## 本机数据
 
 会话数据和偏好通过 Tabby 配置服务保存。配置键 sessionManager、autoSessionLogger、日志设置页 ID session-log-manager 及原有日志映射路径保持兼容。用户名、主机、目录和备注可能出现在导出文件中。
 
-自动日志对新安装默认开启；命令输入记录默认关闭。请在首次连接前核对日志设置。输出即使不包含键盘输入，也可能显示令牌、连接串、个人信息或其他秘密。启用输入记录还可能记录密码输入，不能视作合规审计或实际执行证明。
+新安装默认开启自动日志，默认关闭命令输入记录。请在首次连接前核对日志设置。输出即使不包含键盘输入，也可能显示令牌、连接串、个人信息或其他秘密。启用输入记录还可能记录密码输入，不能视作合规审计或实际执行证明。
 
-日志以明文写入设置的本机目录，不提供额外加密、专用访问权限或自动轮转/清理。权限通常沿用系统与目录设置，保留期限由使用者管理。同名窗口使用独立短 ID 文件名并以独占创建方式避免覆盖已有文件。
+日志以明文写入所选目录。插件尝试以 `0600` 权限创建新日志，Windows 上的访问权限由系统和目录 ACL 控制。插件不额外加密、轮转或清理日志。同名窗口使用独立短 ID 文件名并以独占创建方式避免覆盖已有文件。
 
 时间戳使用接收输出时的本机时钟，并按 SSH 会话 ID 保存开关。安全备份可包含时间戳开关、自定义格式及其中的字面文字。
 
@@ -26,12 +26,12 @@
 
 ## English
 
-Logs and exported connection data are local plaintext and may contain secrets. New installations currently enable automatic output logging; input recording defaults to off but can capture sensitive input when enabled. There is no built-in encryption, dedicated ACL or retention cleanup. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
+In 4.1.6, logs and exported connection data are local plaintext and may contain secrets. New installations currently enable automatic output logging; input recording defaults to off but can capture sensitive input when enabled. The plugin requests mode `0600` for new logs. Windows access depends on system and directory ACLs. The plugin does not encrypt or automatically delete logs. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
 
 On-demand forwarding checks may briefly bind a local port. Windows can query excluded ranges and listeners. macOS and Linux may use lsof and ss respectively to identify the owners of selected occupied ports when permitted. Reports may include names, addresses and process IDs. Redact them before sharing. Safe backups may contain serial device paths and local working directories. See [mapping locations](docs/COMPATIBILITY.md).
 
 
-安全备份可能包含串口设备名和本地工作目录。备用映射存储位置详见[兼容说明](docs/COMPATIBILITY.md)。新日志尝试以 0600 模式创建，Windows 实际访问权限受系统与目录 ACL 控制。
+安全备份可能包含串口设备名和本地工作目录。备用映射存储位置详见[兼容说明](docs/COMPATIBILITY.md)。
 
 
 ## 云同步目录

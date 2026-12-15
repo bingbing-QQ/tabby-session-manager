@@ -1,6 +1,19 @@
 # Changelog / 版本记录
 
-## 4.1.6-beta.3
+## 4.1.6
+
+- 增加 macOS 和 Linux 实验性支持。适配系统配置目录、便携目录、Linux XDG、主目录缩写 `~/` 和 Unicode 文件名。macOS 默认使用 `⌘+⌥+S` 显示或隐藏会话管理器。
+- 支持不同系统的串口设备名和本地工作目录。端口检查可通过 macOS 的 `lsof` 或 Linux 的 `ss` 补充占用进程信息。
+- 修复同名会话串用日志目录的问题。保存期间的新连接沿用已保存的设置，原窗口继续写入原日志。
+- 修复编辑器焦点跳转、旧串口配置选错设备、批量连接遗漏生产确认和批量修改失败后部分字段未恢复的问题。
+
+Version 4.1.6 adds experimental macOS and Linux support, platform-specific configuration and serial paths, portable log paths and Unicode filename matching. On macOS, press `⌘+⌥+S` to toggle the sidebar. Local port checks can use `lsof` on macOS or `ss` on Linux. SSH profiles with the same name keep their own log directories. New connections honor the last saved settings while a save is pending. Other fixes cover editor focus, legacy serial devices, production confirmation and recovery from partial batch saves.
+
+[4.1.6 验证记录 / Validation](docs/VALIDATION-v4.1.6.md)
+
+### 4.1.6 测试版历史 / Prerelease history
+
+### 4.1.6-beta.3
 
 - SSH 日志目录优先按会话 ID 匹配，区分用户名大小写，防止同名会话误用旧目录。日志设置正在保存时，新窗口沿用上次保存成功的设置。
 - 旧串口配置只有 `device` 时，连接和原生编辑器使用已保存的设备名。取消编辑保留原配置。
@@ -12,21 +25,21 @@
 - Batch connections recheck production confirmation for each target. Partial save failures roll back fields changed by the batch and preserve unrelated edits.
 - Desktop checks now include Apple Silicon and verify the runner architecture.
 
-## 4.1.6-beta.2
+### 4.1.6-beta.2
 
 修复编辑框刚打开时，延迟的默认聚焦可能抢走串口设备或工作目录输入的问题。保留当前字段的焦点，关闭弹窗时尊重新窗口已经选定的输入框。新增输入内容、会话名称和保存结果检查。
 
 The editor preserves a field selected immediately after opening. Delayed focus restoration also respects a newly focused control. Regression tests check the entered path, unchanged profile name and saved options.
 
-## 4.1.6-beta.1 · 跨平台测试 / Cross-platform beta
+### 4.1.6-beta.1 · 跨平台测试 / Cross-platform beta
 
-本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
+4.1.6-beta.1 是面向 Windows、macOS 和 Linux 的内部测试版。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。当时尚未完成原生 Tabby 桌面验收。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
 - 端口检查保留 Windows 排除范围查询。macOS 和 Linux 可分别借助 `lsof` 和 `ss` 补充占用进程信息。工具缺失或权限不足时，仍显示可确认的本地绑定结果。
 
-This unpublished beta targets Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+The first beta targeted Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance was pending at this stage.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.

@@ -1,8 +1,10 @@
 # 兼容与验证 / Compatibility
 
-## 4.1.6-beta.3
+## 4.1.6
 
-本测试版尚未正式发布。Windows 是主要验收平台，macOS 和 Linux 暂为实验性支持。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
+维护者已在 Windows 的原生 Tabby 中试用并验收 4.1.6-beta.3。**macOS 和 Linux 暂为实验性支持。** [候选版自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021)在 Windows、Ubuntu、Intel Mac 和 Apple Silicon Mac 上通过，覆盖构建、隔离安装与卸载、模拟界面和 XTerm 解析。
+
+本版要求 Tabby 1.0.238 或更高版本。macOS 和 Linux 上的原生快捷键、文件管理器和实际设备仍需实机验证。详见[4.1.6 验证记录](VALIDATION-v4.1.6.md)。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
@@ -20,7 +22,9 @@
 
 标准配置兼容主目录中的旧映射，独立自定义配置目录不读取该旧文件。Windows 支持带盘符的绝对路径和 UNC 路径，macOS 与 Linux 使用以单个 `/` 开头的绝对路径。跨系统复制配置不会转换盘符或设备名。串口需要本机有对应设备及访问权限。
 
-This beta targets Windows for native acceptance. Support for macOS and Linux is experimental. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+### English
+
+The maintainer tested and accepted 4.1.6-beta.3 in native Tabby on Windows. **Support for macOS and Linux is experimental.** The candidate passed [automated checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021) for builds, isolated installation and removal, simulated UI and XTerm parsing on Windows, Ubuntu, Intel Macs and Apple Silicon Macs. This version requires Tabby 1.0.238 or later. Native keyboard shortcuts, file managers and physical devices still need testing on macOS and Linux. See the [4.1.6 validation report](VALIDATION-v4.1.6.md).
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
@@ -44,12 +48,12 @@ An absolute `TABBY_CONFIG_DIRECTORY` overrides the standard mapping folder above
 
 XTerm 在 Node 中运行，磁盘异常使用合成日志模拟。OneDrive 占位文件检查覆盖了目录扫描期间不读取正文的行为。完整原生界面自动化、真实 OneDrive 同步、长时间 SSH 负载、反复断线和所有转发组合仍需按实际环境验证。
 
-## English
+### 4.1.5 in English
 
-The target is Tabby 1.0.238 on Windows. The package declares `1.0.238` as its minimum host version. Other platforms and newer hosts have limited coverage. Theme synchronization, shared credential handling and native editing depend on Tabby APIs. Forwarding checks report results without changing tunnels or system settings.
+The target for 4.1.5 was Tabby 1.0.238 on Windows. The package declares `1.0.238` as its minimum host version. Other platforms and newer hosts have limited coverage. Theme synchronization, shared credential handling and native editing depend on Tabby APIs. Forwarding checks report results without changing tunnels or system settings.
 
 The maintainer accepted 4.1.5-beta.6 in native Tabby. Across 18 runtime files, 4.1.5 changes only the version labels in the entry banner and log header.
 
 Automated coverage includes 33 core scripts, five browser suites with a simulated host, and nine XTerm 5.5.0 parser scenarios in Node. UI checks cover both languages, eight themes, 64 timestamp combinations and 176 layout combinations. I/O failures and cloud placeholders use test fixtures. Full native UI automation, live OneDrive synchronization, extended SSH workloads, repeated network outages and all forwarding combinations remain outside this coverage.
 
-[验证记录 / Validation](VALIDATION-v4.1.5.md) · [隐私 / Privacy](../PRIVACY.md) · [安装与回退 / Installation and rollback](INSTALL.md)
+[4.1.5 验证记录 / Validation](VALIDATION-v4.1.5.md) · [隐私 / Privacy](../PRIVACY.md) · [安装与回退 / Installation and rollback](INSTALL.md)

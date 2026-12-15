@@ -2,21 +2,60 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 4.1.6-beta.3 本地安装 / Local installation
+## 安装或升级至 4.1.6 / Install or upgrade to 4.1.6
 
-本测试版尚未公开发布。使用 Tabby 的“打开插件目录”确认实际用户插件根目录，便携或自定义安装的路径可能不同。完全退出 Tabby，备份配置、插件目录和日志目录映射。避免重复加载旧内置副本或独立日志插件。在实际插件根目录运行对应系统的命令，替换为安装包的实际路径。
+最低 Tabby 版本为 1.0.238。Windows 已完成候选版实机验收，macOS 和 Linux 暂为实验性支持。
 
-This beta has not been publicly released. Use Tabby's Open Plugins Folder action to find the actual user plugin root, especially for portable or custom installations. Quit Tabby and back up its configuration, plugin folder and path mappings. Avoid loading duplicate copies or the former standalone logger. Run the command for your platform from that root, replacing the sample path.
+使用 Tabby 的“打开插件目录”确认实际用户插件根目录，便携或自定义安装的路径可能不同。完全退出 Tabby，备份配置、插件目录和日志目录映射。避免重复加载旧内置副本或独立日志插件。在实际插件根目录中选择下列一种安装方式。
+
+Requires Tabby 1.0.238 or later. The maintainer accepted the candidate on Windows. Support for macOS and Linux is experimental.
+
+Use Tabby's Open Plugins Folder action to find the actual user plugin root, especially for portable or custom installations. Quit Tabby and back up its configuration, plugin folder and path mappings. Avoid loading duplicate copies or the former standalone logger. Choose one installation method below and work from the actual plugin root.
+
+### 本地 TGZ / Local TGZ
+
+把示例路径替换为本地安装包的实际位置。安装后请保留该包，npm 可能在后续安装其他插件时再次读取它。
+
+Replace the example path with the local archive path. Keep the archive in place because npm may refer to it when you install other plugins.
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
+
+### npm
+
+在 npm 上能查询到 4.1.6 后，可使用下方命令指定版本安装。如果测试版使用本地 TGZ 安装，替换前请保留原文件。
+
+Once 4.1.6 is available on npm, install the exact version below. If you installed the beta from a local TGZ, keep that archive until the upgrade is complete.
+
+```powershell
+# Windows PowerShell
+npm.cmd install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+```sh
+# macOS / Linux
+npm install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+### 手动安装 ZIP / Manual ZIP
+
+使用安装 ZIP 时，将原插件文件夹移到插件目录以外备份，再把解压出的 `tabby-session-manager` 文件夹放入 `node_modules`。确认以下两个文件直接存在。源码 ZIP 仅供开发使用。原来使用 npm 管理插件时，建议仍通过 npm 升级，以便同步依赖和锁文件。
+
+For a manual installation, back up the old plugin folder outside the plugin root. Extract the installation ZIP and place the `tabby-session-manager` folder under `node_modules`. Check both paths below. The source ZIP is for development. For an npm-managed installation, use npm to keep dependencies and lockfiles in sync.
+
+```text
+node_modules/tabby-session-manager/package.json
+node_modules/tabby-session-manager/dist/index.js
+```
+
+### 检查设置 / Check settings
 
 重新打开 Tabby，在 **设置 → 会话管理套件 → 日志** 检查默认目录和各会话目录。跨系统同步时，重新选择当前系统无法识别的路径。详见[时间戳设置](TIMESTAMPS.md)和[兼容说明](COMPATIBILITY.md)。
 
@@ -24,9 +63,9 @@ Reopen Tabby and check the default and profile directories in **Settings → Ses
 
 ## 回退至 4.1.5 / Roll back to 4.1.5
 
-如已同步主题，请在“外观”中选择“恢复同步前的主题与配色”。完全退出 Tabby，在同一插件根目录运行下方命令，或恢复先前备份。请保留配置、凭据与日志。4.1.5 的验收范围是 Windows，其他系统优先恢复本机已验证的备份。使用 `~/` 的新路径请先换成本机绝对路径。
+回退前，将使用 `~/` 的日志目录改为本机绝对路径。如已同步主题，请在“外观”中选择“恢复同步前的主题与配色”。完全退出 Tabby，在同一插件根目录运行下方命令，或恢复先前备份。请保留配置、凭据与日志。4.1.5 的验收范围是 Windows，其他系统优先恢复本机已验证的备份。
 
-If theme sync is active, choose Restore Original Theme and Colors under Appearance. Quit Tabby, then use the command below from the same plugin root or restore your backup. Keep configuration, credentials and logs. The previous release targeted Windows. On other systems prefer a known working backup. Convert any new `~/` paths to absolute paths before rolling back.
+Before rolling back, convert any `~/` log paths to absolute paths. If theme sync is active, choose Restore Original Theme and Colors under Appearance. Quit Tabby, then use the command below from the same plugin root or restore your backup. Keep configuration, credentials and logs. The previous release targeted Windows. On other systems prefer a known working backup.
 
 ```powershell
 # Windows PowerShell
@@ -38,7 +77,7 @@ npm.cmd install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-a
 npm install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-也可以使用本地 `tabby-session-manager-4.1.5.tgz` 替换上方安装示例中的测试包。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
+也可以使用本地 `tabby-session-manager-4.1.5.tgz` 替换上方 TGZ 安装示例中的 4.1.6 安装包。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
 
 You can also substitute a local `tabby-session-manager-4.1.5.tgz` in the installation example. For a 4.1.5 installation ZIP, check that `package.json` and `dist/index.js` sit directly inside `node_modules/tabby-session-manager`. The source ZIP is for development.
 

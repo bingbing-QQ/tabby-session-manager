@@ -4,15 +4,15 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.6-beta.3 for Windows, macOS and Linux
+## 4.1.6 for Windows, macOS and Linux
 
-This beta targets Windows for native acceptance. Support for macOS and Linux is experimental. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+The maintainer tested and accepted 4.1.6-beta.3 in native Tabby on Windows. **Support for macOS and Linux is experimental.** The candidate passed [automated checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021) for builds, isolated installation and removal, simulated UI and XTerm parsing on Windows, Ubuntu, Intel Macs and Apple Silicon Macs.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
 - Windows retains excluded port checks. On macOS and Linux, `lsof` and `ss` respectively can identify local port owners. Available bind results remain visible if tools or permissions are missing.
 
-## Features from 4.1.5
+## SSH logging
 
 **Timestamps for selected profiles.** Under Logging, turn on the switch beside Timestamp and select Enabled in the desired profile's row. The global switch defaults to on. Each profile defaults to Disabled until configured. A log using the default format looks like this.
 
@@ -29,16 +29,16 @@ All enabled profiles share one format. [Custom formats](docs/TIMESTAMP-FORMAT.md
 
 ## Installation
 
-Quit Tabby, back up the configuration and plugin directory, then run this command from the actual user plugin root. Replace the sample path with the location of the downloaded archive.
+Locate the plugin folder in Tabby. Quit Tabby and back up your configuration, plugins and log directory mappings. Run the command for your system from the user plugin root, replacing the example path with the location of your local archive.
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).
@@ -55,7 +55,7 @@ The XTerm mirror introduced in 4.1.4 continues to handle Unicode, screen clears,
 
 ## Validation and privacy
 
-The minimum declared Tabby version is 1.0.238. See [compatibility](docs/COMPATIBILITY.md) and the [previous Windows release report](docs/VALIDATION-v4.1.5.md).
+The minimum declared Tabby version is 1.0.238. See [compatibility](docs/COMPATIBILITY.md) and the [4.1.6 validation report](docs/VALIDATION-v4.1.6.md).
 
 New installations enable automatic logging by default and leave command recording off. Logs are local plaintext files. The plugin has no automatic log deletion, log upload or telemetry. Optional command recording can capture passwords or tokens. Protect your configuration, logs and credentials. See [privacy](PRIVACY.md).
 
@@ -66,7 +66,7 @@ node scripts/build.cjs
 node scripts/verify.cjs
 ```
 
-Tabby supplies Angular and host modules. For UI checks run `npm ci`, `npx playwright install chromium` and `npm run test:ui`. Windows can use Edge if Playwright Chromium is missing.
+Tabby supplies Angular and host modules. Run `npm ci` and `npx playwright install chromium`. Set the environment variable `TABBY_USE_PACKAGED_XTERM` to `1`, then run `npm run test:ui` to check the UI and XTerm parser. Windows can use Edge if Playwright Chromium is missing.
 
 ## License and provenance
 
