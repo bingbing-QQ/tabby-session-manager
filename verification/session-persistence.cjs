@@ -24,7 +24,29 @@ let count=0;const test=async(name,run)=>{await run();count++;console.log('PASS '
  await test('failed older edit does not overwrite a later changed field or resurrect deletion',async()=>{const original=profile(),service=fixture([original]);let rejectSave;service.config.save=()=>new Promise((_,reject)=>{rejectSave=reject;});const pending=service.writeProfile({...clone(original),name:'Rejected'});await tick();original.name='Newer';rejectSave(Error('disk failure'));await assert.rejects(pending,/disk failure/);assert.equal(original.name,'Newer');const second=service.writeProfile({...clone(original),name:'Rejected again'});await tick();service.config.store.profiles=[];rejectSave(Error('disk failure'));await assert.rejects(second,/disk failure/);assert.equal(service.liveProfiles().length,0);});
  await test('equal-value edits serialize per profile while unrelated profile saves proceed',async()=>{const original=profile(),other=profile('other'),service=fixture([original,other]);let rejectFirst,calls=0;service.config.save=()=>++calls===1?new Promise((_,reject)=>{rejectFirst=reject;}):Promise.resolve();const first=service.writeProfile({...clone(original),name:'Latest'});await tick();const second=service.writeProfile({...clone(original),name:'Latest'});await tick();assert.equal(calls,1,'The newer equal-value edit must wait for the prior outcome');await service.writeProfile({...clone(other),name:'Independent'});assert.equal(calls,2,'Another profile must not share the lock');assert.equal(other.name,'Independent');rejectFirst(Error('older save rejected'));await assert.rejects(first,/older save rejected/);await second;assert.equal(original.name,'Latest');assert.equal(calls,3);assert.equal(service.profileWriteQueues.size,0);});
  await test('two rejected equal-value edits restore the original committed value',async()=>{const original=profile(),service=fixture([original]);let rejectFirst,calls=0;service.config.save=()=>++calls===1?new Promise((_,reject)=>{rejectFirst=reject;}):Promise.reject(Error('newer save rejected'));const first=service.writeProfile({...clone(original),name:'Rejected'});await tick();const second=service.writeProfile({...clone(original),name:'Rejected'}),secondRejected=assert.rejects(second,/newer save rejected/);rejectFirst(Error('older save rejected'));await assert.rejects(first,/older save rejected/);await secondRejected;assert.equal(original.name,'Server');assert.equal(service.profileWriteQueues.size,0);});
- await test('queued guarded edits recheck conflict after the preceding write settles',async()=>{const original=profile(),baseline=clone(original),service=fixture([original]);let releaseFirst,calls=0,confirmations=0;service.config.save=()=>++calls===1?new Promise(resolve=>{releaseFirst=resolve;}):Promise.resolve();service.confirm=async()=>{confirmations++;return false;};const first=service.writeProfile({...clone(original),name:'Committed'});await tick();const second=service.guardedWriteProfile({...baseline,name:'Stale draft'},baseline),rejected=assert.rejects(second,/已取消/);await tick();assert.equal(confirmations,0);releaseFirst();await first;await rejected;assert.equal(confirmations,1);assert.equal(original.name,'Committed');assert.equal(calls,1);});
+ await test('queued guarded edits recheck conflict after the preceding write settles',async()=>{
+  for(const [language,message] of [
+   ['zh-CN','已取消覆盖，请重新打开编辑窗口读取最新配置。'],
+   ['en-US','Overwrite canceled. Reopen the editor to load the latest settings.'],
+  ]){
+   const original=profile(),baseline=clone(original),service=fixture([original]);
+   service.config.store.sessionManager.language=language;
+   let releaseFirst,calls=0,confirmations=0;
+   service.config.save=()=>++calls===1?new Promise(resolve=>{releaseFirst=resolve;}):Promise.resolve();
+   service.confirm=async()=>{confirmations++;return false;};
+   const first=service.writeProfile({...clone(original),name:'Committed'});
+   await tick();
+   const second=service.guardedWriteProfile({...baseline,name:'Stale draft'},baseline);
+   const rejected=assert.rejects(second,{name:'Error',message});
+   await tick();
+   assert.equal(confirmations,0);
+   releaseFirst();
+   await first;await rejected;
+   assert.equal(confirmations,1);
+   assert.equal(original.name,'Committed');
+   assert.equal(calls,1);
+  }
+ });
  await test('fallback profile edits also roll back in place',async()=>{const original=profile(),service=fixture([original]);service.profilesService={};service.config.save=async()=>{throw Error('disk failure');};await assert.rejects(()=>service.writeProfile({...clone(original),name:'Rejected'}),/disk failure/);assert.equal(service.profileById(original.id),original);assert.deepEqual(original,profile());});
  await test('new/clone failure removes only the actual inserted object and permits clean retry',async()=>{const original=profile(),service=fixture([original]);service.config.save=async()=>{service.config.store.profiles.push(profile('unrelated'));throw Error('disk failure');};await assert.rejects(()=>service.cloneProfile(original),/disk failure/);assert.deepEqual(service.liveProfiles().map(p=>p.id),['existing','unrelated']);service.config.save=async()=>{};await service.cloneProfile(original);assert.equal(service.liveProfiles().length,3);assert.equal(service.liveProfiles().filter(p=>p.sessionManagerGeneratedName?.kind==='copy').length,1);});
  await test('native save can receive a live object without clearing it',async()=>{const original=profile(),service=fixture([original]);await service.writeProfile(original);assert.deepEqual(original,profile());});
