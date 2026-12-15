@@ -1,6 +1,6 @@
 {
   "name": "tabby-session-manager",
-  "version": "4.1.2",
+  "version": "4.1.5",
   "description": "Bilingual session management, per-window SSH logging, eight themes and port forwarding diagnostics for Tabby",
   "main": "dist/index.js",
   "keywords": [
@@ -31,14 +31,20 @@
     "CHANGELOG.md",
     "docs/INSTALL.md",
     "docs/COMPATIBILITY.md",
-    "docs/images/"
+    "docs/VALIDATION-v4.1.5.md",
+    "docs/images/",
+    "docs/TIMESTAMP-FORMAT.md",
+    "docs/TIMESTAMPS.md"
   ],
   "scripts": {
     "build": "node scripts/build.cjs",
     "test": "node scripts/verify.cjs",
-    "prepublishOnly": "node scripts/check-release.cjs && node scripts/verify.cjs",
+    "prepublishOnly": "node scripts/refuse-directory-publish.cjs",
     "test:ui": "node scripts/verify-ui.cjs",
+    "candidate:seal": "node scripts/seal-local-candidate.cjs",
+    "release:seal": "node scripts/seal-stable-release.cjs",
     "release:check": "node scripts/check-release.cjs",
+    "release:publish": "node scripts/publish-verified-release.cjs",
     "pack:preview": "npm pack --dry-run --json --ignore-scripts",
     "prepare:release": "node scripts/prepare-npm-release.cjs"
   },

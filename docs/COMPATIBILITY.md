@@ -1,15 +1,25 @@
 # 兼容与验证 / Compatibility
 
-目标环境为 Windows / Tabby 1.0.238。维护者反馈 4.1.1-local.4 测试通过，并请求准备正式版。4.1.1 运行文件与该候选版逐个比对，仅构建版本注释变化。
+## 4.1.5
 
-自动化包含 22 项验证脚本与五组浏览器模拟宿主检查，覆盖记录器、配置保护、原生编辑器契约、日志目录异步元数据扫描、字体大小、窗口折叠和八套主题标签。模拟云端占位文件测试拦截内容读取并验证零调用；这不是独立真实 OneDrive 自动化。
+目标环境为 Windows 上的 Tabby 1.0.238。插件清单声明的最低版本为 `1.0.238`。其他系统和更新的宿主版本尚未全面验证。主题同步、共享凭据保护与原生编辑器依赖 Tabby 接口。端口检查仅报告所选规则的检查结果，不自动修改系统或隧道。
 
-真实 Tabby 与 OneDrive 验收来自维护者反馈。4.1.0 的 npm 与原生插件库安装已有记录；4.1.1 在准备本材料时尚未发布。其他系统、宿主版本及所有转发组合没有全面验证。元数据 >=1.0.238 是加载范围，不是未来兼容保证。
+维护者已在原生 Tabby 中使用并验收 4.1.5-beta.6。4.1.5 的 18 个运行文件与该候选版核对后，只有入口横幅与日志头中的版本文字发生变化。
 
-主题同步、密码保护和原生编辑器依赖宿主接口。同步关闭后还原宿主样式，终端字体仍由 Tabby 控制。端口检查不自动修复系统或隧道。
+| 自动化范围 | 主要覆盖内容 |
+| --- | --- |
+| 33 项核心脚本 | 会话和分组、导入导出、备份、保存失败回滚、日志管理、时间戳与转发诊断 |
+| 5 组浏览器套件 | 实际插件组件与模拟宿主，中英文、八套主题、64 组时间戳界面及 176 组布局检查 |
+| 9 组 XTerm 5.5.0 解析场景 | 运行中切换、Unicode、清屏、全屏缓冲区、重绘与写入、同步、关闭异常后的恢复 |
 
-See VALIDATION-v4.1.1.md, PRIVACY.md and INSTALL.md. Automated fixtures, maintainer-reported native acceptance and pending online publication are separate evidence categories.
+XTerm 在 Node 中运行，磁盘异常使用合成日志模拟。OneDrive 占位文件检查覆盖了目录扫描期间不读取正文的行为。完整原生界面自动化、真实 OneDrive 同步、长时间 SSH 负载、反复断线和所有转发组合仍需按实际环境验证。
 
-## 4.1.2
+## English
 
-维护者已验收 4.1.2-local.2。本版运行文件除版本注释外与该候选版一致；交互测试覆盖单击等待、双击取消展开、普通/虚拟列表、指定窗口重连关闭与分屏确认。实际原生行为来自维护者反馈，自动化使用模拟宿主。4.1.2 在本材料准备时尚未发布。
+The target is Tabby 1.0.238 on Windows. The package declares `1.0.238` as its minimum host version. Other platforms and newer hosts have limited coverage. Theme synchronization, shared credential handling and native editing depend on Tabby APIs. Forwarding checks report results without changing tunnels or system settings.
+
+The maintainer accepted 4.1.5-beta.6 in native Tabby. Across 18 runtime files, 4.1.5 changes only the version labels in the entry banner and log header.
+
+Automated coverage includes 33 core scripts, five browser suites with a simulated host, and nine XTerm 5.5.0 parser scenarios in Node. UI checks cover both languages, eight themes, 64 timestamp combinations and 176 layout combinations. I/O failures and cloud placeholders use test fixtures. Full native UI automation, live OneDrive synchronization, extended SSH workloads, repeated network outages and all forwarding combinations remain outside this coverage.
+
+[验证记录 / Validation](VALIDATION-v4.1.5.md) · [隐私 / Privacy](../PRIVACY.md) · [安装与回退 / Installation and rollback](INSTALL.md)

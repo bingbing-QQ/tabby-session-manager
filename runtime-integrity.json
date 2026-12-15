@@ -1,22 +1,25 @@
 {
-  "version": "4.1.2",
+  "version": "4.1.5",
   "algorithm": "sha256",
-  "status": "prepared;not-published",
+  "status": "stable-candidate;not-published",
   "files": {
     "dist/contrast.js": "e4708330f7f5516a89382906ec801ce2878e27d16cba4c01554d3bbeea940af5",
     "dist/credential-guard.js": "04032b393f24a2353b0d70c279cec68da9aaedc403bf5a09ce53b9965ea0cb4d",
     "dist/forward-check-ui.js": "63af5db03235bb77444f6d980de2460fa3b5c033d1a5f250b5745cf584cbe655",
     "dist/forward-check.js": "88a8c2aa740ee13f8e2e4fa0c787e1320fbbbf7304ad019a79e02dace338a4d1",
     "dist/host-theme.css": "82a4b2573dd6ab12c064591393f441c6c4691132c7a71257b9ac57131aaed82a",
-    "dist/host-theme.js": "ab466798eb9a2e500022524de6e6cf11bc93a74c6137f8265658b6a48adcd179",
+    "dist/host-theme.js": "8bea275056a1610b2b97e9f0c0a8ae76e44142c89ed0919c5d7d3f20edda6074",
     "dist/i18n.js": "758d94bec9022ea4cc9c4d6b680bce9f4802b25045f7c0c46e26036f695fa81d",
-    "dist/index.js": "bcd9ee5d84798e7b1aed66f35adeff1f9105fbb04b0fd2b2bd87a78baaf51d04",
-    "dist/locales.json": "b70a97838077fe072d10eb71fba1b72ef4e3624397389ce8fde5881e878145cc",
-    "dist/logging-core.js": "0c0f10781354e0d3d65c3c76d922bb29efd16e5a6e364cb067d22ca6ee50e7ab",
-    "dist/logging-settings.js": "83229af8fa0340f1c82a6e94f53e004037f18e53855c8638e7208605a3430318",
-    "dist/logging.js": "8e43d37266e7a6a961336dcce868af4a667b29dc0e61e03c0ca7ba3d300f18d6",
-    "dist/palettes.json": "7274ea628df5a7137dfadd8f7dcdccea46f2e894b07ef82ff0a9eddc75b1455e",
+    "dist/index.js": "b9a1ee8f672577e942b18ba3d14f035dce17d6811127e9dcc54ec4b92eaf7fe1",
+    "dist/locales.json": "e2a4e298c1958ed814e3a4145b31dabffb19ed50294a53ba53b89d568c3a93b0",
+    "dist/logging-core.js": "ae7c3203aaac984da48ee3e00814e69ccdb892fa00b85883fd47013e7099acf5",
+    "dist/logging-settings.js": "99e6a29b7262b5bc98470caa27adfced07bf2833c84f4a1f661f755a12294ece",
+    "dist/logging.js": "bdbf91303ecf87827703fed1f709f324f78507ea2ceb268d5f7e07e0cbcfcda1",
+    "dist/palettes.json": "7f203a631d37be879d9118b58fd265e9da985bad008861fa7120e4710ad3b0e2",
     "dist/settings-controller.js": "88a2f29b1ca02f89e52efba302fba095dc3d1380d83bba4aa05aee47a55b54a5",
-    "dist/suite-settings-ui.js": "2bb27114a14c290e47d685d894d9fbc4fd4a14031d0e94bf5859b69e14036230"
+    "dist/suite-settings-ui.js": "776f4ef244f80f12136d64b39a264ed8f0fa65c7de8326d09e7058c5141cc099",
+    "dist/timestamp-config.js": "0d5aa4d011e9acb91eacc1f1a0e7bab583fe6d35b045f19f10607ccb04054c4b",
+    "dist/timestamp-lines.js": "0ecd87d8b402429e9e390ed557364a11910ac40106dee217551a4c043c9bf843",
+    "dist/timestamp.js": "fd903e8416b83b722a4b070f29f8019e1bf120aaca663a78ff0a771b18d3e56e"
   }
 }

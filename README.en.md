@@ -1,54 +1,61 @@
 # Tabby Session Suite
 
-[中文](README.md)
+[中文](README.md) · [Installation and upgrades](docs/INSTALL.md) · [Timestamps](docs/TIMESTAMPS.md) · [Changelog](CHANGELOG.md)
 
-Session management, per-window SSH logging, eight themes and selectable forwarding diagnostics for Tabby. One Session Suite settings entry contains General, Logging and Appearance tabs with Chinese and English support.
+Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.2 interaction update
+## What's new in 4.1.5
 
-Double-click a session name to connect. A single click toggles window rows after an approximately 500 ms recognition interval; double-click cancels that toggle. The arrow toggles immediately. Each SSH window adds Reconnect and Close beside logging actions, using native reconnection and close confirmation with targeted split-pane handling. Existing settings, themes and logging remain supported.
+**Timestamps for selected profiles.** Under Logging, turn on the switch beside Timestamp and select Enabled in the desired profile's row. The global switch defaults to on. Each profile defaults to Disabled until configured. A log using the default format looks like this.
 
-## Features
+```text
+[2026-12-15 14:32:08] Connected
+[2026-12-15 14:32:11] Ready
+```
 
-- Sessions and folders, native creation and editing, favorites, independent recent-history cleanup and window switching.
-- Independent logging for multiple same-name SSH windows: stop, resume, new file, view and open folder.
-- Default and per-session log folders, folder tree, file counts, filename filtering and sorting.
-- Eight themes, optional host and terminal synchronization, and restoration of original appearance.
-- Forwarding checks for selected targets, imports, exports, backup, restore, bulk operations and undo.
+All enabled profiles share one format. [Custom formats](docs/TIMESTAMP-FORMAT.md) can include milliseconds, weekdays and time zone offsets. A successful save affects new lines. Existing lines and the line in progress keep their original formatting.
 
-New log names use date-time_session-name_short-ID.log and exclusive file creation prevents overwriting.
+**Browse logs and manage folders in one row.** Click Browse or the log count to expand or collapse a profile's logs. The folder icon inside the path field selects a directory. The toolbar icon opens it. Long filenames stay on one line, with the full name available on hover. Background reads preserve unsaved path edits and keyboard focus.
+
+**Recovery and saving.** After resolving a storage error, resume logging to append at the end of the original file. Failed import and profile saves roll back their changes. Import duplicate detection respects SSH username case.
 
 ## Installation
 
-Search session-manager in Tabby Settings → Plugins. Version 4.1.2 is prepared for publication; 4.1.0 is already published. Alternatively, quit Tabby and run this in the actual user plugin root opened from Settings:
+Quit Tabby, back up the configuration and plugin directory, then run this command from the actual user plugin root. Replace the sample path with the location of the downloaded archive.
 
-~~~sh
-npm install tabby-session-manager@4.1.2 --registry=https://registry.npmjs.org/ --ignore-scripts --no-audit --no-fund
-~~~
+```powershell
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+```
 
-For ZIP installation, package.json and dist/index.js must be directly under node_modules/tabby-session-manager. Back up and move any old same-name builtin copy outside scanned locations. Avoid enabling the former standalone logger simultaneously. Preserve configuration, credentials, mappings and logs. Restore original appearance before disabling, removing or rolling back. See docs/INSTALL.md.
+For ZIP installation, confirm that `node_modules/tabby-session-manager/package.json` and `node_modules/tabby-session-manager/dist/index.js` exist. Avoid loading a duplicate copy or the former standalone logger. See [installation and rollback](docs/INSTALL.md).
 
-## 4.1.1 changes
+## Features
 
-Metadata-only asynchronous log listing avoids automatically reading old log headers. Filename matching and all-directory browsing keep historical files reachable. Explicitly viewing an online-only file may download it. Window rows default to collapsed, sidebar font size supports 11–22 px, and all eight tab strips use fill/border highlighting without a current-tab underline or title separator.
+- Use Tabby's native editor, manage favorites and recent connections, switch windows, perform bulk operations and undo deletions.
+- Start, stop, resume and view logs independently for multiple SSH windows, even with identical names. Generated logs use `date-time_session-name_short-ID.log` and exclusive file creation.
+- Filter and sort filenames. Choose All Directory Logs to find older logs after renaming a profile. Listing files reads metadata only. Viewing an online-only file may download it.
+- Check forwarding rules for chosen windows or profiles, import and export profiles, and create and restore safe backups.
+- Adjust the sidebar font from 11 to 22 px, pin the panel or use auto-hide, and optionally synchronize the Tabby interface and terminal colors. Restore original colors before disabling or uninstalling.
 
-## Validation
+The XTerm mirror introduced in 4.1.4 continues to handle Unicode, screen clears, full-screen programs and repeated output. Each View action opens a fresh snapshot. See the [changelog](CHANGELOG.md) for earlier changes.
 
-The maintainer reports successful local testing of 4.1.2-local.2 on Windows / Tabby 1.0.238 and requested this release. Runtime files match that candidate except for the build-version banner. Regression checks and five browser fixture suites distinguish automated evidence from maintainer-reported native and OneDrive acceptance. Version 4.1.2 has not been published at preparation time. Other platforms and hosts are unverified. See docs/COMPATIBILITY.md.
+## Validation and privacy
 
-## Data behavior
+The target is Tabby 1.0.238 on Windows. The maintainer accepted 4.1.5-beta.6 in native Tabby. Automated coverage includes 33 core scripts, five browser suites using a simulated host and nine real XTerm parser scenarios. See [compatibility](docs/COMPATIBILITY.md) and the [validation record](docs/VALIDATION-v4.1.5.md).
 
-Automatic logging is enabled by default on new installations; input recording is off. Logs are local plaintext and are not automatically deleted. Opt-in input recording may capture passwords or tokens. There is no built-in log upload or telemetry. Do not commit real configurations, logs, credentials or publication tokens. See PRIVACY.md.
+New installations enable automatic logging by default and leave command recording off. Logs are local plaintext files. The plugin has no automatic log deletion, log upload or telemetry. Optional command recording can capture passwords or tokens. Protect your configuration, logs and credentials. See [privacy](PRIVACY.md).
 
-## Build
+## Build from source
 
-~~~sh
+```sh
 node scripts/build.cjs
 node scripts/verify.cjs
-~~~
+```
 
-Tabby supplies Angular and host modules. The former plugin implementations are not runtime dependencies. Optional browser checks use development-only Playwright 1.62.1 and Windows Edge with npm run test:ui.
+Tabby supplies Angular and host modules. The older plugins are unnecessary. Optional browser checks use Playwright 1.62.1 as a development dependency and Windows Edge. Run `npm run test:ui`.
 
 ## License and provenance
 
-Apache-2.0, maintained by Bingbing (bingbing-QQ), with applicable upstream and historical MIT notices retained. Prior implementation was inspected for compatibility; reimplementation is not a strict clean-room or legal-originality guarantee. See LICENSE, NOTICE, THIRD_PARTY_NOTICES.md and docs/REIMPLEMENTATION.md. This independent community plugin is not an official Tabby product.
+Bingbing (bingbing-QQ) maintains this independent community plugin under Apache-2.0. Applicable upstream and historical MIT notices are retained. The previous implementation was inspected for compatibility before the rewrite. See [LICENSE](LICENSE), [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and [reimplementation notes](docs/REIMPLEMENTATION.md).
+
+Tabby does not officially endorse this community plugin.

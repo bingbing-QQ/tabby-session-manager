@@ -2,7 +2,9 @@
     Object.assign(this,{config,profilesService,zone,ngbModal,passwordStorage,appService,logger,selector});
     this.profiles=[];this.groups=[];this.viewMode='all';this.searchQuery='';this.activeProfileId=null;
     this.collapsedFolders=new Set();this.connectionMap=new Map();this.undoStack=[];this.subscriptions=[];
-    this.sidebarWidth=280;this.isVisible=true;this.dockMode='pinned';this.themePreset='nocturneGlass';
+    this.sidebarWidth=280;this.sidebarFontSize=13;this.isVisible=true;this.dockMode='pinned';this.themePreset='nocturneGlass';
+    this.doubleClickDelay=500;this.connectionHealthStates=new Map();this.connectionHealthSubscriptions=new Map();this.connectionHealthReady=false;this.reconnectErrors=new WeakMap();this.disconnectAlertOverlay=null;
+    this.configReadySeen=false;this.profileReadError='';this.groupReadError='';
     if(typeof suiteSettingsController!=='undefined')this.releaseSettingsController=suiteSettingsController.register(this.config,this);
     this.startTimer=setTimeout(()=>this.start(),0);
   }
@@ -12,22 +14,78 @@
     if(typeof SessionHostThemeSync==='function')this.hostThemeSync=new SessionHostThemeSync(this.config,this.appService,()=>this.getThemePalettes(),(m,e)=>this.log(m,e));
     if(typeof installSharedCredentialGuard==='function')this.removeCredentialGuard=installSharedCredentialGuard(this.profilesService,this.config);
     const listen=(stream,fn)=>{if(stream&&stream.subscribe)this.trackSubscription(stream.subscribe(fn));};
-    listen(this.config&&this.config.ready$,()=>{this.loadUIState();void this.refreshAndRender();if(this.hostThemeSync)void this.hostThemeSync.initialize(this.themePreset).catch(e=>this.notify(e.message,'error'));});
+    this.beginConfigReadyRefresh(listen);
     listen(this.config&&this.config.changed$,()=>{this.loadUIState();this.applyAppearance();this.scheduleRefresh();});
     for(const name of ['tabsChanged$','tabOpened$','tabClosed$'])listen(this.appService&&this.appService[name],()=>{this.refreshConnections(true);this.scheduleSearchTreeRefresh();});
     listen(this.appService&&this.appService.activeTabChange$,()=>this.handleActiveSessionChange());
     this.syncTimer=setInterval(()=>{this.refreshIfConfigChanged();this.updateUnifiedLogUI(false);},3000);
+    this.healthTimer=setInterval(()=>this.checkConnectionHealth(),1000);
+  }
+  hasReadyConfigStore() {const store=this.config?.store;return !!store&&Array.isArray(store.profiles)&&Array.isArray(store.groups);}
+  beginConfigReadyRefresh(listen) {
+    const ready=this.config?.ready$;
+    if(ready&&typeof ready.subscribe==='function'){listen(ready,()=>this.handleConfigReady());return;}
+    if(this.hasReadyConfigStore())this.handleConfigReady();
+  }
+  handleConfigReady() {
+    if(this.configReadySeen||this.destroyed)return;this.configReadySeen=true;this.loadUIState();void this.refreshAndRender();
     if(this.hostThemeSync)void this.hostThemeSync.initialize(this.themePreset).catch(e=>this.notify(e.message,'error'));
-    void this.refreshAndRender();
   }
   ngOnDestroy() {
-    this.destroyed=true;this.cancelProfileWindowClick();clearTimeout(this.startTimer);clearTimeout(this.refreshTimer);clearTimeout(this.hideTimer);clearInterval(this.syncTimer);
+    this.destroyed=true;this.cancelProfileWindowClick();clearTimeout(this.startTimer);clearTimeout(this.refreshTimer);clearTimeout(this.hideTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);
     for(const s of this.subscriptions||[])try{s.unsubscribe();}catch{}
     for(const s of this.splitFocusSubscriptions?.values()||[])try{s.unsubscribe();}catch{}
+    for(const s of this.connectionHealthSubscriptions?.values()||[])try{s.unsubscribe();}catch{}
+    this.connectionHealthSubscriptions?.clear();this.closeDisconnectAlert?.();
     this.releaseSettingsController?.();this.removeCredentialGuard?.();this.hostThemeSync?.destroy();this.closeContextMenu();
-    if(typeof document!=='undefined'){document.removeEventListener('mousemove',this.resizeMoveHandler);document.removeEventListener('mouseup',this.resizeEndHandler);this.getRoot()?.remove();document.getElementById(STYLE_ID)?.remove();document.body.classList.remove('tsm2-pinned','tsm2-resizing');document.body.style.removeProperty('--tsm2-width');}
+    if(typeof document!=='undefined'){document.removeEventListener('mousemove',this.resizeMoveHandler);document.removeEventListener('mouseup',this.resizeEndHandler);this.getRoot()?.remove();document.getElementById(STYLE_ID)?.remove();document.body.classList.remove('tsm2-pinned','tsm2-floating','tsm2-resizing');document.body.style.removeProperty('--tsm2-width');}
   }
   trackSubscription(value) {if(value)(this.subscriptions||(this.subscriptions=[])).push(value);return value;}
+  sessionForTab(tab) {
+    if(tab?.profile?.type==='ssh'&&tab&&'session' in tab)return tab.session||null;
+    return tab?.session||tab?.sshSession||null;
+  }
+  connectionStatusForTab(tab) {if(this.windowConnectionBusy?.has(tab))return 'connecting';const session=this.sessionForTab(tab);return session?.open===true?'connected':'disconnected';}
+  reconnectMethodForTab(tab) {
+    if (typeof tab?.reconnect === 'function') return () => tab.reconnect();
+    const session = this.sessionForTab(tab);
+    if (typeof session?.reconnect === 'function') return () => session.reconnect();
+    if (typeof session?.connect === 'function') return () => session.connect();
+    return null;
+  }
+  async waitForSessionOpen(tab, timeout=5000) {
+    if(!tab||!('session' in tab)&&!('sshSession' in tab))return true;
+    const initial=this.sessionForTab(tab);if(initial&&typeof initial.open!=='boolean'||!initial&&tab.profile?.type!=='ssh')return true;
+    const end=Date.now()+timeout;
+    while(!this.destroyed&&Date.now()<end){if(this.sessionForTab(tab)?.open===true)return true;await new Promise(resolve=>setTimeout(resolve,100));}
+    return !this.destroyed&&this.sessionForTab(tab)?.open===true;
+  }
+  syncConnectionHealthSubscriptions() {
+    if(!this.connectionHealthSubscriptions)this.connectionHealthSubscriptions=new Map();
+    const openTabs=new Set(this.getOpenTabs().map(item=>item.tab));
+    for(const [tab,subscription] of this.connectionHealthSubscriptions)if(!openTabs.has(tab)){try{subscription.unsubscribe();}catch{}this.connectionHealthSubscriptions.delete(tab);this.connectionHealthStates.delete(tab);}
+    for(const tab of openTabs){if(tab.profile?.type!=='ssh')continue;const session=this.sessionForTab(tab),existing=this.connectionHealthSubscriptions.get(tab);if(existing&&existing.session===session)continue;if(existing)try{existing.unsubscribe();}catch{}const subscriptions=[],notify=()=>this.handleConnectionHealthEvent(tab);if(tab.sessionChanged$?.subscribe)subscriptions.push(tab.sessionChanged$.subscribe(notify));for(const eventName of ['willDestroy$','destroyed$','closed$','error$'])if(session?.[eventName]?.subscribe)subscriptions.push(session[eventName].subscribe(notify));this.connectionHealthSubscriptions.set(tab,{session,unsubscribe:()=>subscriptions.forEach(s=>{try{s.unsubscribe();}catch{}})});}
+  }
+  handleConnectionHealthEvent(tab) {if(this.destroyed)return;clearTimeout(this.connectionHealthEventTimer);this.connectionHealthEventTimer=setTimeout(()=>{this.connectionHealthEventTimer=null;if(!this.destroyed)this.refreshConnections(false);},0);}
+  checkConnectionHealth() {if(this.destroyed||!this.started)return;this.refreshConnections(false);}
+  updateConnectionHealth(map) {
+    const next=new Map(),disconnected=[];
+    for(const items of map.values())for(const item of items){if(item.tab.profile?.type!=='ssh')continue;const state=this.connectionStatusForTab(item.tab);next.set(item.tab,state);if(this.connectionHealthReady&&this.disconnectAlerts&&this.connectionHealthStates.get(item.tab)==='connected'&&state==='disconnected')disconnected.push(item.tab);}
+    this.connectionHealthStates=next;this.syncConnectionHealthSubscriptions();
+    if(!this.connectionHealthReady){this.connectionHealthReady=true;return;}
+    if(disconnected.length&&this.disconnectAlerts)this.showDisconnectAlert(disconnected);else if(this.disconnectAlertOverlay)this.renderDisconnectAlert();
+  }
+  showDisconnectAlert() {
+    if(!this.disconnectAlerts||this.destroyed)return;
+    if(this.disconnectAlertOverlay){this.renderDisconnectAlert();return;}
+    const ref=this.createOverlay(this.t('会话连接状态'));ref.dialog.classList.add('tsm2-connection-alert-dialog');const body=this._el('div','tsm2-dialog-body tsm2-connection-alert-body'),footer=this._el('div','tsm2-dialog-footer');const state={...ref,body,footer};ref.dialog.append(body,footer);footer.append(this.createButton(this.t('关闭'),this.t('关闭'),()=>ref.overlay.remove(),'tsm2-secondary'));this.disconnectAlertOverlay=state;ref.closed.then(()=>{if(this.disconnectAlertOverlay===state)this.disconnectAlertOverlay=null;});this.renderDisconnectAlert();
+  }
+  renderDisconnectAlert() {
+    const alert=this.disconnectAlertOverlay;if(!alert||!alert.overlay.isConnected)return;const rows=this.getOpenTabs().filter(item=>item.tab.profile?.type==='ssh');alert.body.replaceChildren();if(!rows.length){alert.body.append(this._el('p','tsm2-help',this.t('当前没有打开的 SSH 会话。')));return;}
+    rows.sort((a,b)=>this.tabNavigationNumber(a.tab)-this.tabNavigationNumber(b.tab)||this.profileName(a.tab.profile).localeCompare(this.profileName(b.tab.profile)));
+    for(const item of rows){const tab=item.tab,state=this.connectionStatusForTab(tab),row=this._el('div','tsm2-connection-alert-row');row.dataset.state=state;const name=this._el('span','tsm2-connection-alert-name',this.t('窗口 ')+this.tabNavigationNumber(tab)+' · '+this.tabNavigationTitle(item));const status=this._el('span','tsm2-connection-alert-status',this.t(state==='connected'?'已连接':state==='connecting'?'连接中':'已断开'));const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-primary tsm2-connection-alert-reconnect');reconnect.disabled=!this.reconnectMethodForTab(tab)||!!this.windowConnectionBusy?.has(tab);row.append(name,status,reconnect);const failure=this.reconnectErrors?.get(tab);if(failure&&state==='disconnected')row.append(this._el('small','tsm2-connection-alert-error',this.t('操作失败：')+failure));alert.body.append(row);}
+  }
+  closeDisconnectAlert() {const alert=this.disconnectAlertOverlay;if(alert?.overlay?.isConnected)alert.overlay.remove();this.disconnectAlertOverlay=null;}
   log(message,error) {if(typeof console!=='undefined'&&error)console.warn('[Session Suite]',message,error);}
   notify(message,kind='info') {this.statusMessage=String(message);this.statusKind=kind;const node=this.getRoot()?.querySelector('.tsm2-status');if(node){node.textContent=message;node.hidden=!message;node.dataset.kind=kind;}}
   runInZone(action) {return this.zone&&this.zone.run?this.zone.run(action):action();}
@@ -36,6 +94,7 @@
   getStateStore() {return this.config?.store?.sessionManager||null;}
   loadUIState() {
     const state=this.getStateStore()||{};this.sidebarWidth=this.clampWidth(state.sidebarWidth);this.sidebarFontSize=Math.max(11,Math.min(22,Number(state.sidebarFontSize)||13));this.isVisible=state.sidebarVisible!==false;this.dockMode=state.dockMode==='autohide'?'autohide':'pinned';
+    this.doubleClickDelay=[250,350,500].includes(Number(state.doubleClickDelay))?Number(state.doubleClickDelay):500;this.disconnectAlerts=state.disconnectAlerts===true;
     this.themePreset=Object.hasOwn(this.getThemePalettes(),state.themePreset)?state.themePreset:'nocturneGlass';this.collapsedFolders=new Set(state.collapsedList||[]);
   }
   async saveUIState() {
@@ -49,8 +108,8 @@
   }
   refreshIfConfigChanged() {const next=this.getConfigSignature();if(next!==this.configSignature){this.configSignature=next;this.scheduleRefresh();}}
   async refreshAndRender() {if(this.destroyed)return;const ticket=(this.refreshGeneration||0)+1;this.refreshGeneration=ticket;const [profiles,groups]=await Promise.all([this.loadProfiles(),this.loadGroups()]);if(this.destroyed||this.refreshGeneration!==ticket)return;this.profiles=profiles;this.groups=groups;this.treeModel=null;this.refreshConnections(false);this.configSignature=this.getConfigSignature();this.runInZone(()=>this.render());}
-  async loadProfiles() {let list;try{list=await this.profilesService?.getProfiles?.({includeBuiltin:false});}catch{}const fallback=this.config?.store?.profiles||[];return (Array.isArray(list)&&list.length?list:fallback).filter(p=>p&&p.name&&!p.isTemplate);}
-  async loadGroups() {let list;try{list=await this.profilesService?.getProfileGroups?.({includeNonUserGroup:false,includeProfiles:false});}catch{}const fallback=this.config?.store?.groups||[];return (Array.isArray(list)&&list.length?list:fallback).filter(g=>g&&g.id&&g.name);}
+  async loadProfiles() {let list;try{list=await this.profilesService?.getProfiles?.({includeBuiltin:false});this.profileReadError='';}catch(error){this.profileReadError=String(error?.message||error);this.log(this.t('ProfilesService 启动期读取失败，改用 config.yaml 回退'),error);}const fallback=this.config?.store?.profiles||[];return (Array.isArray(list)&&list.length?list:fallback).filter(p=>p&&p.name&&!p.isTemplate);}
+  async loadGroups() {let list;try{list=await this.profilesService?.getProfileGroups?.({includeNonUserGroup:false,includeProfiles:false});this.groupReadError='';}catch(error){this.groupReadError=String(error?.message||error);this.log(this.t('ProfileGroup 服务读取失败，改用 config.yaml 回退'),error);}const fallback=this.config?.store?.groups||[];return (Array.isArray(list)&&list.length?list:fallback).filter(g=>g&&g.id&&g.name);}
   makeId(prefix='session') {return prefix+':'+(typeof globalThis.crypto?.randomUUID==='function'?globalThis.crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));}
   clone(value) {return value==null?{}:JSON.parse(JSON.stringify(value));}
   validColor(value) {return /^#[0-9a-f]{6}$/i.test(String(value))?value:'#3b82f6';}
@@ -71,10 +130,37 @@
     if(!password)return {ok:true,skipped:true};if(!this.hasNativePasswordStorage())return {ok:false,code:'PASSWORD_STORAGE_UNAVAILABLE'};
     if(!String(profile?.options?.user||'').trim())return {ok:false,code:'USERNAME_REQUIRED'};await this.passwordStorage.savePassword(profile,password);return {ok:true};
   }
-  async writeProfile(profile,isNew=false) {
-    const svc=this.profilesService;const op=isNew?svc?.newProfile:svc?.writeProfile;
-    if(op)await op.call(svc,profile);else {const list=this.liveProfiles();const index=list.findIndex(p=>p.id===profile.id);if(index<0)list.push(profile);else list[index]=profile;this.config.store.profiles=list;}
-    await this.saveFeatureState();
+  async writeProfile(profile,isNew=false,original=null) {
+    // Serialize writes to this profile only. A failed earlier save must not
+    // roll back an equal value that a later save has already committed.
+    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);this.profileWriteQueues||=new Map();
+    const run=async()=>{if(original)await this.checkEditConflict(draft,original);return this.commitProfileWrite(draft,isNew);};
+    const pending=(this.profileWriteQueues.get(key)||Promise.resolve()).then(run,run);this.profileWriteQueues.set(key,pending);
+    try{return await pending;}finally{if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
+  }
+  async commitProfileWrite(profile,isNew=false) {
+    const svc=this.profilesService,op=isNew?svc?.newProfile:svc?.writeProfile,previous=this.profileById(profile.id);
+    const previousIds=new Set(this.liveProfiles().map(item=>String(item.id))),rollback=!isNew&&previous?this.profileWriteRollback(previous,profile):null;
+    // Native writeProfile clears its target before assigning the draft. Never
+    // pass that same live object as both the target and source.
+    const draft=!isNew&&profile===previous?this.clone(profile):profile;
+    try {
+      if(op)await op.call(svc,draft);
+      else {const list=this.liveProfiles(),index=list.findIndex(item=>item.id===draft.id);if(isNew&&index>=0)throw Error('Cannot insert a profile with an existing ID');if(index<0)list.push(draft);else {for(const key of Object.keys(list[index]))delete list[index][key];Object.assign(list[index],draft);}this.config.store.profiles=list;}
+      await this.saveFeatureState();
+    } catch(error) {
+      if(isNew){this.config.store.profiles=this.liveProfiles().filter(item=>item!==draft&&!(draft.id&&!previousIds.has(String(draft.id))&&String(item.id)===String(draft.id)));this.profiles=this.liveProfiles();this.treeModel=null;}
+      else rollback?.();
+      throw error;
+    }
+  }
+  profileWriteRollback(original,draft) {
+    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+    const capture=(value,at=[])=>{if(!value||typeof value!=='object')return;references.set(JSON.stringify(at),value);for(const key of Object.keys(value))capture(value[key],at.concat(key));};capture(original);
+    const same=(left,right)=>this.fingerprint(left)===this.fingerprint(right),record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+    const restore=(value,at)=>{if(!value||typeof value!=='object')return value;const target=references.get(JSON.stringify(at))||(Array.isArray(value)?[]:{});for(const key of Object.keys(target))delete target[key];if(Array.isArray(target))target.length=value.length;for(const key of Object.keys(value))target[key]=restore(value[key],at.concat(key));return target;};
+    const merge=(current,old,next,at=[])=>{for(const key of new Set([...Object.keys(old),...Object.keys(next)])){const had=own(old,key),has=own(next,key),now=own(current,key);if(had===has&&same(old[key],next[key])){if(had&&now&&old[key]&&typeof old[key]==='object'&&same(current[key],next[key]))current[key]=restore(old[key],at.concat(key));continue;}if(now===has&&same(current[key],next[key])){if(had)current[key]=restore(old[key],at.concat(key));else delete current[key];}else if(had&&has&&now&&record(old[key])&&record(next[key])&&record(current[key]))merge(current[key],old[key],next[key],at.concat(key));}};
+    return ()=>{const current=this.profileById(id);if(current)merge(current,before,written);};
   }
   async cloneProfile(profile) {
     if(this.cloneInProgress)return;this.cloneInProgress=true;
@@ -105,15 +191,27 @@
   }
   safeImportText(value,limit=4096) {return String(value??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').trim().slice(0,limit);}
   protocolToTabby(value) {const key=String(value||'ssh').toLowerCase().replace(/[ _-]/g,'');return ({ssh:'ssh',ssh1:'ssh',ssh2:'ssh',sshv1:'ssh',sshv2:'ssh',secureshell:'ssh',telnet:'telnet',local:'local',serial:'serial',com:'serial'})[key]||null;}
-  safeProfileForBackup(profile) {return {sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)};}
-  createBackupDocument() {return {format:'tabby-session-manager-backup',schemaVersion:2,createdAt:new Date().toISOString(),groups:(this.groups||[]).map(g=>({sourceId:String(g.id),name:g.name,parentSourceId:String(g.parentGroupId||g.parentId||'')})),profiles:(this.profiles||[]).map(p=>this.safeProfileForBackup(p))};}
+  timestampSettingsForBackup(raw) {
+    if(!raw||typeof raw!=='object')return undefined;
+    const format=Object.prototype.hasOwnProperty.call(raw,'timestampFormat')?raw.timestampFormat:undefined;
+    const timestampEnabled=Object.prototype.hasOwnProperty.call(raw,'timestampEnabled')?raw.timestampEnabled:undefined;
+    if(format!==undefined&&!['default','custom'].includes(format))return undefined;
+    if(timestampEnabled!==undefined&&typeof timestampEnabled!=='boolean')return undefined;
+    if(format===undefined&&timestampEnabled===undefined)return undefined;
+    const {DEFAULT_FORMAT,validateTimestampFormat}=require('./timestamp');
+    const custom=raw.timestampCustomFormat===undefined?DEFAULT_FORMAT:raw.timestampCustomFormat;
+    if(!validateTimestampFormat(custom).ok)return undefined;
+    return {timestampEnabled:timestampEnabled!==false,timestampFormat:format??'default',timestampCustomFormat:custom};
+  }
+  safeProfileForBackup(profile) {const backup={sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)},cfg=this.config.store.autoSessionLogger,timestamps=(cfg?.__timestampPending||cfg)?.profileTimestamps;if(profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(timestamps||{},String(profile.id)))backup.timestampEnabled=timestamps[String(profile.id)]===true;return backup;}
+  createBackupDocument() {const cfg=this.config.store.autoSessionLogger;return {format:'tabby-session-manager-backup',schemaVersion:2,createdAt:new Date().toISOString(),groups:(this.groups||[]).map(g=>({sourceId:String(g.id),name:g.name,parentSourceId:String(g.parentGroupId||g.parentId||'')})),profiles:(this.profiles||[]).map(p=>this.safeProfileForBackup(p)),timestampSettings:this.timestampSettingsForBackup(cfg?.__timestampPending||cfg)};}
   exportSafeBackup() {this.downloadTextFile('tabby-sessions.tsm-backup.json',JSON.stringify(this.createBackupDocument(),null,2));}
   normalizeImportRecord(input) {
     const r=input||{},o=r.options||{},type=this.protocolToTabby(r.type||r.protocol||'ssh'),name=this.safeImportText(r.name||r.sessionName||r.session_name||r.host||o.host,256),host=this.safeImportText(r.host||r.hostname||r.ip||r.address||o.host||o.target,512);
     const raw=r.port??o.port,port=raw==null||raw===''?(type==='ssh'?22:undefined):Number(raw);if(!type||!name||(['ssh','telnet'].includes(type)&&!host&&!r.allowEmptyHost)||port!==undefined&&(!Number.isInteger(port)||port<1||port>65535))return {error:this.t('名称为空或协议不受支持。')};
     return {profile:{name,type,host,port,username:this.safeImportText(r.username||r.user||o.user||o.username,256),groupPath:this.canonicalGroupPath(r.groupPath||r.folder||r.group||r.path),description:this.safeImportText(r.description||r.comment||r.remarks,2000),pendingHost:!host&&!!r.allowEmptyHost,color:this.validColor(r.color)}};
   }
-  profileIdentityKey(p) {const o=p.options||{};return [p.type||'ssh',p.name,o.host||o.target||p.host,o.port??p.port,o.user||o.username||p.username].map(v=>String(v??'').trim().toLowerCase()).join('\u001f');}
+  profileIdentityKey(p) {const o=p.options||{},text=value=>String(value??'').trim();return [text(p.type||'ssh').toLowerCase(),text(p.name).toLowerCase(),text(o.host||o.target||p.host).toLowerCase(),text(o.port??p.port),text(o.user||o.username||p.username)].join('\u001f');}
   buildImportPlan(records,sourceLabel,groupPaths=[]) {
     const plan={sourceLabel,groupPaths:[...new Set(groupPaths)],entries:[],conflicts:[],invalid:[]},keys=new Set((this.profiles||[]).map(p=>this.profileIdentityKey(p)));
     (records||[]).slice(0,5000).forEach((r,index)=>{const item=r?.parseError?{error:r.parseError}:this.normalizeImportRecord(r);if(item.error){plan.invalid.push({index:index+1,message:(r?.sourceFile?r.sourceFile+'：':'')+item.error});return;}const key=this.profileIdentityKey(item.profile),entry={index:index+1,profile:item.profile,conflict:keys.has(key),sourceFile:this.safeImportText(r.sourceFile,256)};keys.add(key);plan.entries.push(entry);if(entry.conflict)plan.conflicts.push(entry);});return plan;
@@ -122,19 +220,47 @@
     const resolved=new Map();for(const source of paths){const full=this.canonicalGroupPath(source);let parent='',at='';for(const name of full.split('/').filter(Boolean)){at=at?at+'/'+name:name;let group=this.liveGroups().find(g=>g.name===name&&String(g.parentGroupId||g.parentId||'')===parent);if(!group){group={id:this.makeId('group'),name,parentGroupId:parent||undefined};added.push(group.id);if(this.profilesService?.newProfileGroup)await this.profilesService.newProfileGroup(group,{genId:false});else this.config.store.groups=[...this.liveGroups(),group];}parent=String(group.id);resolved.set(at,parent);}}return {resolved};
   }
   async applyImportPlan(plan,mode='skip') {
-    if(this.importInProgress)throw Error(this.t('已有导入正在进行。'));this.importInProgress=true;const added=[],created=[],outcomes=[],state=this.featureState();const favoriteBefore=[...(state.favoriteIds||[])],confirmBefore=[...(state.confirmProfileIds||[])];
+    if(this.importInProgress)throw Error(this.t('已有导入正在进行。'));this.importInProgress=true;const added=[],created=[],outcomes=[],timestampProfiles=[],state=this.featureState(),previousIds=new Set(this.liveProfiles().map(profile=>String(profile.id)));
+    const createdIds=()=>new Set(created.map(profile=>String(profile.id)).filter(id=>!previousIds.has(id)));
     try {
       const groupResult=plan.preparedGroups instanceof Map?{resolved:plan.preparedGroups}:plan.backupGroups?await this.ensureBackupGroups(plan.backupGroups,added):await this.ensureImportGroups((plan.groupPaths||[]).concat((plan.entries||[]).map(e=>e.profile.groupPath)),added);
       const resolved=groupResult.resolved||new Map(),keys=new Set(this.liveProfiles().map(p=>this.profileIdentityKey(p)));
       for(const entry of plan.entries||[]){const p=entry.profile,key=this.profileIdentityKey(p);if(mode==='skip'&&keys.has(key)){outcomes.push({index:entry.index,status:'skipped'});continue;}const profile={id:this.makeId(p.type+':import'),type:p.type,name:p.name,color:p.color,description:p.description,group:resolved.get(p.groupRef)||resolved.get(p.groupPath)||undefined,options:p.backupOptions?this.clone(p.backupOptions):{host:p.host,port:p.port,user:p.username}};
         if(p.pendingHost)profile.description='【待补充主机】'+(profile.description||'');
         if(keys.has(key)){profile.name+='（导入副本）';profile.sessionManagerGeneratedName={kind:'import',baseName:p.name,savedName:profile.name};}
-        created.push(profile.id);if(this.profilesService?.newProfile)await this.profilesService.newProfile(profile);else this.config.store.profiles=[...this.liveProfiles(),profile];
+        // Keep the object before invoking the host: newProfile normally rewrites
+        // its ID, and can throw after it has already inserted that object.
+        created.push(profile);if(this.profilesService?.newProfile)await this.profilesService.newProfile(profile);else this.config.store.profiles=[...this.liveProfiles(),profile];
+        if(profile.type==='ssh'&&typeof p.timestampEnabled==='boolean')timestampProfiles.push({id:String(profile.id),enabled:p.timestampEnabled});
         if(p.favorite)state.favoriteIds=[...(state.favoriteIds||[]),profile.id];if(p.confirmBeforeConnect)state.confirmProfileIds=[...(state.confirmProfileIds||[]),profile.id];keys.add(key);outcomes.push({index:entry.index,status:'success'});
       }
-      try{await this.saveFeatureState();}catch(e){e.tsmPersistenceFailure=true;throw e;}
-      await this.refreshAndRender();return {imported:created.length,outcomes,resolved};
-    }catch(e){this.config.store.profiles=this.liveProfiles().filter(p=>!created.includes(p.id));const used=new Set(this.liveProfiles().map(p=>String(p.group||'')));this.config.store.groups=this.liveGroups().filter(g=>!added.includes(g.id)||used.has(String(g.id)));state.favoriteIds=(state.favoriteIds||[]).filter(id=>!created.includes(id));state.confirmProfileIds=(state.confirmProfileIds||[]).filter(id=>!created.includes(id));try{await this.saveFeatureState();}catch{}throw e;}finally{this.importInProgress=false;}
+      try{
+        if(plan.timestampSettings||timestampProfiles.length){
+          const {saveTimestampSettings}=require('./timestamp-config'),{DEFAULT_FORMAT}=require('./timestamp');
+          await saveTimestampSettings(this.config,previous=>{
+            const patch={},ids=createdIds(),existing=this.liveProfiles().filter(profile=>!ids.has(String(profile.id)));
+            const active=existing.some(profile=>profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(previous.profileTimestamps||{},String(profile.id))&&previous.profileTimestamps[String(profile.id)]===true);
+            const custom=previous.timestampFormat==='custom'||typeof previous.timestampCustomFormat==='string'&&previous.timestampCustomFormat!==DEFAULT_FORMAT;
+            const settings=this.timestampSettingsForBackup(plan.timestampSettings);
+            if(settings&&!active&&!custom&&previous.timestampEnabled!==false)Object.assign(patch,settings);
+            if(timestampProfiles.length){patch.profileTimestamps={...previous.profileTimestamps};for(const entry of timestampProfiles)if(this.profileById(entry.id)?.type==='ssh')patch.profileTimestamps[entry.id]=entry.enabled;}
+            return patch;
+          });
+        }else await this.saveFeatureState();
+      }catch(e){e.tsmPersistenceFailure=true;throw e;}
+      // Rendering is outside the persistence transaction: a UI refresh failure
+      // must not roll back a successfully saved import or its timestamp mapping.
+      try{await this.refreshAndRender();}catch(error){this.log('Could not refresh the imported profiles',error);}return {imported:created.length,outcomes,resolved};
+    }catch(e){
+      const ids=createdIds();this.config.store.profiles=this.liveProfiles().filter(profile=>!created.includes(profile)&&!ids.has(String(profile.id)));
+      const groups=this.liveGroups(),addedIds=new Set(added.map(String)),byId=new Map(groups.map(group=>[String(group.id),group])),used=new Set(this.liveProfiles().map(profile=>String(profile.group||'')));
+      for(const group of groups)if(!addedIds.has(String(group.id)))used.add(String(group.parentGroupId||group.parentId||''));
+      for(const start of [...used]){let at=start;const seen=new Set();while(at&&!seen.has(at)){seen.add(at);used.add(at);const group=byId.get(at);at=String(group?.parentGroupId||group?.parentId||'');}}
+      this.config.store.groups=groups.filter(group=>!addedIds.has(String(group.id))||used.has(String(group.id)));
+      state.favoriteIds=(state.favoriteIds||[]).filter(id=>!ids.has(String(id)));state.confirmProfileIds=(state.confirmProfileIds||[]).filter(id=>!ids.has(String(id)));
+      this.profiles=this.liveProfiles();this.groups=this.liveGroups();this.treeModel=null;
+      try{await this.saveFeatureState();}catch{}throw e;
+    }finally{this.importInProgress=false;}
   }
   async restoreBackupFromFile() {const files=await this.chooseLocalFiles({accept:'.json'});if(files.length)this.showImportPreview(this.buildBackupImportPlan(JSON.parse(await this.readLocalText(files[0]))));}
   detectCsvDelimiter(text) {const counts=new Map([[',',0],[';',0],['\t',0]]);let quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"')i++;else quoted=!quoted;}else if(!quoted){if(c==='\r'||c==='\n')break;if(counts.has(c))counts.set(c,counts.get(c)+1);}}return [...counts].sort((a,b)=>b[1]-a[1])[0][0];}

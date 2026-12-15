@@ -1,4 +1,4 @@
-/* Tabby Session Suite 4.1.2: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
+/* Tabby Session Suite 4.1.5: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
 'use strict';
 const core=require('tabby-core'),coreAngular=require('@angular/core'),common=require('@angular/common');
 const loggerModule=require('./logging'),suiteI18n=require('./i18n'),forwardCheckUI=require('./forward-check-ui');
@@ -8,9 +8,9 @@ const suiteSettingsController=require('./settings-controller');
 const ROOT_ID='tabby-session-manager-root',STYLE_ID='tabby-session-manager-style';
 const CONFIG_KEY = 'sessionManager';
 const HOTKEY_ID = 'toggle-session-manager';
-const SESSION_STYLES=":root {--tsm2-width:280px;}\n#tabby-session-manager-root {position:fixed;z-index:99990;inset:40px auto 0 0;width:var(--tsm2-width);font:var(--tsm2-font-size,13px)/1.4 system-ui,'Microsoft YaHei',sans-serif;color:var(--sk-light,#f3f4f6);text-shadow:none;}\n#tabby-session-manager-root[hidden],.tsm2-recent-actions[hidden] {display:none!important;}\n#tabby-session-manager-root *,.tsm2-overlay *,.tsm2-menu * {box-sizing:border-box;}\n#tabby-session-manager-root .tsm2-panel {height:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--sk-edge,#ffffff26);border-left:0;border-radius:0 28px 28px 0;background:var(--sk-scene,#20242c);box-shadow:var(--sk-depth,0 16px 48px #0005);}\n#tabby-session-manager-root[data-dock=autohide][data-open=false] .tsm2-panel {transform:translateX(-100%);}\n#tabby-session-manager-root[data-dock=autohide][data-open=false] {pointer-events:none;}\n#tabby-session-manager-root .tsm2-show {position:absolute;left:0;top:40%;pointer-events:auto;padding:16px 5px;border:1px solid var(--sk-edge);background:var(--sk-ink);color:var(--sk-light);border-radius:0 10px 10px 0;}\n.tsm2-header {display:flex;align-items:center;gap:8px;min-height:52px;padding:10px;border-bottom:1px solid var(--sk-edge);background:var(--ui-fill,#ffffff08);}\n.tsm2-title {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:1.154em;white-space:nowrap;}\n.tsm2-icon {border:0;color:inherit;background:transparent;cursor:pointer;padding:3px;min-width:22px;font:inherit;font-size:19px;border-radius:6px;}\n.tsm2-icon svg,.tsm2-view-button svg {display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}\n.tsm2-search-wrap {padding:12px 8px;border-bottom:1px solid var(--sk-edge);}\n.tsm2-search {display:block;width:100%;min-width:0;padding:10px 12px;border-radius:20px;border:1px solid var(--sk-edge);background:var(--ui-input,#ffffff0e);color:var(--sk-light);font:inherit;}\n.tsm2-search::placeholder {color:var(--sk-muted);opacity:1;}\n.tsm2-feature-bar {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:5px 8px 10px;border-bottom:1px solid var(--sk-edge);gap:6px;}\n.tsm2-view-button {display:flex;justify-content:center;padding:9px;color:var(--sk-muted);background:transparent;border:1px solid transparent;border-radius:13px;cursor:pointer;}\n.tsm2-view-button.selected {background:var(--ui-selected,#ffffff14);border-color:var(--sk-edge);color:var(--sk-gold);}\n.tsm2-undo-bar {padding:5px 8px;}\n.tsm2-tree {overflow:auto;flex:1;min-height:70px;padding:6px 0;}\n.tsm2-folder,.tsm2-profile {display:flex;align-items:center;gap:6px;height:var(--tsm2-row-height,30px);min-height:var(--tsm2-row-height,30px);padding-right:5px;cursor:pointer;border:1px solid transparent;border-radius:10px;margin:0 5px;}\n.tsm2-folder-name,.tsm2-profile-name {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n.tsm2-folder-count,.tsm2-type,.tsm2-connection-badge {font-size:calc(var(--tsm2-font-size,13px) * .80);color:var(--sk-muted);white-space:nowrap;}\n.tsm2-profile.active,.tsm2-profile:hover,.tsm2-folder:hover {background:var(--ui-selected,#ffffff14);}\n.tsm2-profile.active {box-shadow:inset 2px 0 var(--sk-gold);}\n.tsm2-dot {flex:none;width:7px;height:7px;border-radius:50%;}\n.tsm2-empty {padding:35px 12px;text-align:center;color:var(--sk-muted);}\n.tsm2-current-log {flex:0 1 auto;min-height:34px;max-height:min(224px,30vh);display:flex;flex-direction:column;overflow:hidden;border-top:1px solid var(--sk-edge);background:var(--ui-fill,#ffffff06);}\n.tsm2-info-toggle {display:flex;align-items:center;gap:6px;min-height:34px;flex:none;width:100%;padding:6px 10px;border:0;background:transparent;color:var(--sk-light);font:600 .923em system-ui;text-align:left;cursor:pointer;}\n.tsm2-info-recording {margin-left:auto;color:var(--ui-success,#b2ceb8);font-size:calc(var(--tsm2-font-size,13px) * .80);}\n.tsm2-info-body {overflow:auto;min-height:0;padding:0 8px 8px;}\n.tsm2-info-body[hidden] {display:none;}\n.tsm2-details-row {display:grid;grid-template-columns:65px minmax(0,1fr);border-bottom:1px solid var(--sk-edge);font-size:calc(var(--tsm2-font-size,13px) * .923);}\n.tsm2-details-key {color:var(--sk-muted);padding:3px 4px;}\n.tsm2-details-value {padding:3px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}\n.tsm2-log-action-grid {display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px;}\n.tsm2-log-action-grid button {flex:1;min-width:44px;padding:4px;font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-window-row {height:var(--tsm2-window-height,62px);margin:0 5px;padding:5px 9px;border:1px solid transparent;border-radius:12px;}\n.tsm2-window-row.active {border-color:var(--sk-edge);background:var(--ui-selected);}\n.tsm2-window-top,.tsm2-window-bottom {display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-window-name,.tsm2-window-link {background:transparent;color:var(--sk-gold);border:0;font:inherit;cursor:pointer;}\n.tsm2-window-address,.tsm2-window-state,.tsm2-current-log-file {color:var(--sk-muted);font-size:calc(var(--tsm2-font-size,13px) * .85);overflow-wrap:anywhere;}\n.tsm2-window-bottom>span:first-child {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n.tsm2-window-address {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}\n.tsm2-window-actions {white-space:nowrap;flex:none;display:flex;gap:5px;}\n.tsm2-resize {position:absolute;right:-3px;top:0;bottom:0;width:7px;cursor:ew-resize;}\nbody.tsm2-pinned tab-body,body.tsm2-pinned start-page.content-tab,body.tsm2-pinned terminal-tab:not(tab-body terminal-tab),body.tsm2-pinned .tab-body:not(tab-body .tab-body) {margin-left:var(--tsm2-width)!important;width:calc(100% - var(--tsm2-width))!important;}\nbody.tsm2-pinned :is(.modal,ngb-modal-window) {z-index:100040!important;}\nbody.tsm2-pinned :is(.modal-backdrop,ngb-modal-backdrop) {z-index:100030!important;}\n.tsm2-overlay {position:fixed;z-index:100010;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#030712b8;color:var(--sk-light);font:13px/1.5 system-ui,'Microsoft YaHei',sans-serif;}\n.tsm2-dialog {display:flex;flex-direction:column;width:560px;max-width:96vw;max-height:90vh;overflow:auto;background:var(--sk-scene,var(--sk-ink,#17202d));border:1px solid var(--sk-edge);border-radius:20px;box-shadow:0 20px 60px #0007;}\n.tsm2-dialog-header {padding:14px 16px;font-size:16px;font-weight:650;border-bottom:1px solid var(--sk-edge);background:var(--ui-fill);}\n.tsm2-dialog-body {display:grid;gap:12px;padding:16px;overflow:auto;min-height:0;}\n.tsm2-dialog-footer {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--sk-edge);}\n.tsm2-field {display:grid;gap:5px;min-width:0;}\n.tsm2-field input,.tsm2-field select,.tsm2-field textarea,.tsm2-dialog-body>input,.tsm2-forward-controls select {padding:8px 10px;min-width:0;max-width:100%;color:var(--sk-light);background:var(--ui-input,#ffffff0a);border:1px solid var(--sk-edge);border-radius:12px;font:inherit;color-scheme:var(--ui-scheme,dark);}\n.tsm2-field input[type=checkbox] {width:16px;height:16px;accent-color:var(--sk-gold);}\n.tsm2-primary,.tsm2-secondary,.tsm2-danger {padding:7px 12px;border:1px solid var(--sk-edge);border-radius:12px;color:var(--sk-light);background:var(--ui-fill,#ffffff0c);cursor:pointer;font:inherit;overflow-wrap:anywhere;}\n.tsm2-primary {color:var(--sk-gold);border-color:var(--sk-gold);background:rgba(var(--sk-accent-rgb),.12);}\n.tsm2-danger,.danger {color:var(--ui-danger,#ffc5c9);}\n.tsm2-danger {border-color:#b14f5a;background:#b14f5a20;}\n.tsm2-overlay button:disabled,#tabby-session-manager-root button:disabled {opacity:.5;cursor:default;}\n.tsm2-error,.tsm2-status.error {color:var(--ui-danger,#ffc5c9);}\n.tsm2-help,.tsm2-current-log-status {color:var(--sk-muted);font-size:calc(var(--tsm2-font-size,13px) * .923);white-space:pre-line;}\n.tsm2-dialog p {white-space:pre-line;overflow-wrap:anywhere;margin:0;}\n.tsm2-menu {position:fixed;z-index:100020;min-width:220px;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;display:grid;padding:6px;background:var(--sk-scene,var(--sk-ink,#17202d));color:var(--sk-light);border:1px solid var(--sk-edge);border-radius:14px;box-shadow:0 15px 35px #0007;font:13px system-ui;}\n.tsm2-menu-item {display:block;padding:9px 12px;text-align:left;color:inherit;background:transparent;border:0;border-radius:8px;font:inherit;cursor:pointer;}\n.tsm2-menu-item:hover {background:var(--ui-selected);}\n.tsm2-theme-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}\n.tsm2-theme-choice {display:grid;text-align:left;gap:6px;min-height:95px;padding:16px;}\n.tsm2-theme-choice small {font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-theme-dialog,.tsm2-wide-dialog {width:760px;}\n.tsm2-theme-sync-toggle {display:flex;align-items:center;gap:8px;}\n.tsm2-forward-dialog {width:960px;}\n.tsm2-forward-detail-dialog {width:600px;}\n.tsm2-forward-controls,.tsm2-list-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}\n.tsm2-forward-controls label {display:grid;gap:5px;}\n.tsm2-forward-targets {max-height:150px;overflow:auto;}\n.tsm2-forward-target {display:flex;gap:8px;padding:6px 0;}\n.tsm2-forward-output {max-height:340px;overflow:auto;}\n.tsm2-forward-table {border-collapse:collapse;width:100%;font-size:calc(var(--tsm2-font-size,13px) * .923);color:inherit;}\n.tsm2-forward-table td,.tsm2-forward-table th {border-bottom:1px solid var(--sk-edge);padding:8px;text-align:left;overflow-wrap:anywhere;}\n.tsm2-forward-edit-row {display:grid;grid-template-columns:1fr 1fr 70px 1fr 70px 24px;gap:4px;margin:7px 0;}\n.tsm2-forward-edit-row input,.tsm2-forward-edit-row select {width:100%;min-width:0;color:var(--sk-light);background:var(--ui-input);border:1px solid var(--sk-edge);padding:6px;}\n.tsm2-check-list {max-height:340px;overflow:auto;border:1px solid var(--sk-edge);padding:6px;border-radius:12px;}\n.tsm2-check-item,.tsm2-import-row {display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--sk-edge);padding:8px;overflow-wrap:anywhere;}\n.tsm2-check-text {display:grid;gap:3px;}\n.tsm2-check-text small {color:var(--sk-muted);}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu) :is(button,input,select,span,p,label,small,strong) {text-shadow:none!important;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=liquidGlass] .tsm2-dialog,:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=liquidGlass].tsm2-menu {border-color:#d5e9ff75;box-shadow:inset 0 1px 2px #ffffff66,0 18px 48px #0005;border-radius:22px;}\n#tabby-session-manager-root[data-tsm-theme=liquidGlass] .tsm2-panel {border-color:#d5e9ff75;box-shadow:inset -1px 0 2px #c8fcff55,0 18px 48px #0005;}\n#tabby-session-manager-root[data-tsm-theme=liquidGlass] :is(.tsm2-search,.tsm2-view-button.selected,.tsm2-profile.active,.tsm2-window-row.active) {border:1px solid #d5e7ff65;box-shadow:inset 0 1px 2px #ffffff66,inset 0 -1px #9afff63d;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-panel {border-right-color:#43e9ff67;border-radius:12px 0 0 0;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-view-button.selected {border-color:#e858ff80;box-shadow:inset 0 -2px #4ff4ff,0 0 17px #c232ff24;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-profile.active {box-shadow:inset 3px 0 #51f5ff;border-right:2px solid #ff51bd;border-radius:5px;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=modernGradient] :is(input,select,.tsm2-dialog) {border-radius:7px;border-color:#c153ff70;}\n.tsm2-overlay[data-tsm-theme=modernGradient] .tsm2-dialog,.tsm2-menu[data-tsm-theme=modernGradient] {border-left:2px solid #50f3ff99;box-shadow:0 0 32px #ab2af922,0 18px 48px #0005;}\n#tabby-session-manager-root[data-tsm-theme=playfulNeo] .tsm2-panel {border:3px solid #111;border-left:0;border-radius:0;box-shadow:4px 0 #ff666b;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=playfulNeo] :is(.tsm2-dialog,.tsm2-primary,.tsm2-secondary,.tsm2-search) {border:2px solid #111;border-radius:0;box-shadow:3px 3px #111;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=playfulNeo] :is(.tsm2-primary,.tsm2-secondary,.tsm2-view-button.selected) {background:#ffe66b;color:#111;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu) option {background:var(--sk-ink);color:var(--sk-light);}\n@media(max-width:700px) {.tsm2-theme-grid{grid-template-columns:1fr}.tsm2-forward-edit-row{grid-template-columns:1fr 1fr 60px}.tsm2-overlay{padding:8px}}\n@media(prefers-reduced-motion:reduce) {#tabby-session-manager-root *,.tsm2-overlay *,.tsm2-menu *{transition:none!important;animation:none!important;}}\n\n.tsm2-status[data-kind=error] {color:var(--ui-danger,#ffc5c9);}\n\n.tsm2-window-bottom{flex-wrap:wrap}.tsm2-window-actions{margin-left:auto;gap:4px}.tsm2-window-link{padding:1px 2px;font-size:inherit}.tsm2-window-bottom>span:first-child{flex:1 1 70px}.tsm2-window-row{height:auto;min-height:var(--tsm2-window-height,62px)}\n\n.tsm2-window-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0;max-width:100%;flex:0 1 auto;white-space:normal}.tsm2-window-link{white-space:nowrap}\n";
+const SESSION_STYLES=":root {--tsm2-width:280px;}\n#tabby-session-manager-root {position:fixed;z-index:99990;inset:40px auto 0 0;width:var(--tsm2-width);font:var(--tsm2-font-size,13px)/1.4 system-ui,'Microsoft YaHei',sans-serif;color:var(--sk-light,#f3f4f6);text-shadow:none;}\n#tabby-session-manager-root[hidden],.tsm2-recent-actions[hidden] {display:none!important;}\n#tabby-session-manager-root *,.tsm2-overlay *,.tsm2-menu * {box-sizing:border-box;}\n#tabby-session-manager-root .tsm2-panel {height:100%;width:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--sk-edge,#ffffff26);border-left:0;border-radius:0 28px 28px 0;background:var(--sk-scene,#20242c);box-shadow:var(--sk-depth,0 16px 48px #0005);}\n#tabby-session-manager-root[data-dock=autohide] .tsm2-panel {position:absolute;left:46px;top:0;bottom:0;width:var(--tsm2-panel-width,var(--tsm2-width));transform:translateX(-104%);transition:transform .12s ease,opacity .12s ease;}\n#tabby-session-manager-root[data-dock=autohide][data-open=true] .tsm2-panel {transform:translateX(0);}\n#tabby-session-manager-root[data-dock=autohide][data-open=false] .tsm2-panel {pointer-events:none;opacity:.98;}\n#tabby-session-manager-root[data-dock=autohide] {overflow:visible;}\n#tabby-session-manager-root .tsm2-rail {position:absolute;z-index:3;inset:0 auto 0 0;width:46px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 5px;background:var(--sk-scene,#20242c);border-right:1px solid var(--sk-edge,#ffffff26);box-shadow:var(--sk-depth,0 16px 48px #0005);pointer-events:auto;}\n#tabby-session-manager-root .tsm2-rail-button {display:grid;place-items:center;width:36px;height:36px;padding:7px;border:1px solid transparent;border-radius:10px;color:var(--sk-muted);background:transparent;cursor:pointer;}\n#tabby-session-manager-root .tsm2-rail-button:hover,#tabby-session-manager-root .tsm2-rail-button.selected {color:var(--sk-gold);background:var(--ui-selected,#ffffff14);border-color:var(--sk-edge);}\n#tabby-session-manager-root .tsm2-rail-open {color:var(--sk-gold);background:var(--ui-selected,#ffffff14);border-color:var(--sk-gold);box-shadow:inset 0 1px 2px #ffffff26,0 4px 12px #0003;}\n#tabby-session-manager-root .tsm2-rail-button svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}\n#tabby-session-manager-root[data-dock=pinned] .tsm2-rail {display:none;}\n#tabby-session-manager-root .tsm2-show {position:absolute;left:0;top:40%;pointer-events:auto;padding:16px 5px;border:1px solid var(--sk-edge);background:var(--sk-ink);color:var(--sk-light);border-radius:0 10px 10px 0;}\n.tsm2-header {display:flex;align-items:center;gap:8px;min-height:52px;padding:10px;border-bottom:1px solid var(--sk-edge);background:var(--ui-fill,#ffffff08);}\n.tsm2-title {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:1.154em;white-space:nowrap;}\n.tsm2-icon {border:0;color:inherit;background:transparent;cursor:pointer;padding:3px;min-width:22px;font:inherit;font-size:19px;border-radius:6px;}\n.tsm2-icon svg,.tsm2-view-button svg {display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}\n.tsm2-search-wrap {padding:12px 8px;border-bottom:1px solid var(--sk-edge);}\n.tsm2-search {display:block;width:100%;min-width:0;padding:10px 12px;border-radius:20px;border:1px solid var(--sk-edge);background:var(--ui-input,#ffffff0e);color:var(--sk-light);font:inherit;}\n.tsm2-search::placeholder {color:var(--sk-muted);opacity:1;}\n.tsm2-feature-bar {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:5px 8px 10px;border-bottom:1px solid var(--sk-edge);gap:6px;}\n.tsm2-view-button {display:flex;justify-content:center;padding:9px;color:var(--sk-muted);background:transparent;border:1px solid transparent;border-radius:13px;cursor:pointer;}\n.tsm2-view-button.selected {background:var(--ui-selected,#ffffff14);border-color:var(--sk-edge);color:var(--sk-gold);}\n.tsm2-undo-bar {padding:5px 8px;}\n.tsm2-tree {overflow:auto;flex:1;min-height:70px;padding:6px 0;}\n.tsm2-folder,.tsm2-profile {display:flex;align-items:center;gap:6px;height:var(--tsm2-row-height,30px);min-height:var(--tsm2-row-height,30px);padding-right:5px;cursor:pointer;border:1px solid transparent;border-radius:10px;margin:0 5px;}\n.tsm2-folder-name,.tsm2-profile-name {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n.tsm2-folder-count,.tsm2-type,.tsm2-connection-badge {font-size:calc(var(--tsm2-font-size,13px) * .80);color:var(--sk-muted);white-space:nowrap;}\n.tsm2-profile.active,.tsm2-profile:hover,.tsm2-folder:hover {background:var(--ui-selected,#ffffff14);}\n.tsm2-profile.active {box-shadow:inset 2px 0 var(--sk-gold);}\n.tsm2-dot {flex:none;width:7px;height:7px;border-radius:50%;}\n.tsm2-empty {padding:35px 12px;text-align:center;color:var(--sk-muted);}\n.tsm2-current-log {flex:0 1 auto;min-height:34px;max-height:min(224px,30vh);display:flex;flex-direction:column;overflow:hidden;border-top:1px solid var(--sk-edge);background:var(--ui-fill,#ffffff06);}\n.tsm2-info-toggle {display:flex;align-items:center;gap:6px;min-height:34px;flex:none;width:100%;padding:6px 10px;border:0;background:transparent;color:var(--sk-light);font:600 .923em system-ui;text-align:left;cursor:pointer;}\n.tsm2-info-recording {margin-left:auto;color:var(--ui-success,#b2ceb8);font-size:calc(var(--tsm2-font-size,13px) * .80);}\n.tsm2-info-body {overflow:auto;min-height:0;padding:0 8px 8px;}\n.tsm2-info-body[hidden] {display:none;}\n.tsm2-details-row {display:grid;grid-template-columns:65px minmax(0,1fr);border-bottom:1px solid var(--sk-edge);font-size:calc(var(--tsm2-font-size,13px) * .923);}\n.tsm2-details-key {color:var(--sk-muted);padding:3px 4px;}\n.tsm2-details-value {padding:3px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}\n.tsm2-log-action-grid {display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px;}\n.tsm2-log-action-grid button {flex:1;min-width:44px;padding:4px;font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-window-row {height:var(--tsm2-window-height,62px);margin:0 5px;padding:5px 9px;border:1px solid transparent;border-radius:12px;}\n.tsm2-window-row.active {border-color:var(--sk-edge);background:var(--ui-selected);}\n.tsm2-window-top,.tsm2-window-bottom {display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-window-name,.tsm2-window-link {background:transparent;color:var(--sk-gold);border:0;font:inherit;cursor:pointer;}\n.tsm2-window-address,.tsm2-window-state,.tsm2-current-log-file {color:var(--sk-muted);font-size:calc(var(--tsm2-font-size,13px) * .85);overflow-wrap:anywhere;}\n.tsm2-window-bottom>span:first-child {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n.tsm2-window-address {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}\n.tsm2-window-actions {white-space:nowrap;flex:none;display:flex;gap:5px;}\n.tsm2-resize {position:absolute;right:-3px;top:0;bottom:0;width:7px;cursor:ew-resize;}\nbody.tsm2-pinned tab-body,body.tsm2-pinned start-page.content-tab,body.tsm2-pinned terminal-tab:not(tab-body terminal-tab),body.tsm2-pinned .tab-body:not(tab-body .tab-body) {margin-left:var(--tsm2-width)!important;width:calc(100% - var(--tsm2-width))!important;}\nbody.tsm2-floating tab-body,body.tsm2-floating start-page.content-tab,body.tsm2-floating terminal-tab:not(tab-body terminal-tab),body.tsm2-floating .tab-body:not(tab-body .tab-body) {margin-left:46px!important;width:calc(100% - 46px)!important;}\nbody.tsm2-pinned :is(.modal,ngb-modal-window) {z-index:100040!important;}\nbody.tsm2-pinned :is(.modal-backdrop,ngb-modal-backdrop) {z-index:100030!important;}\n.tsm2-overlay {position:fixed;z-index:100010;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--ui-backdrop,#030712b8);backdrop-filter:blur(8px) saturate(1.05);color:var(--sk-light);font:13px/1.5 system-ui,'Microsoft YaHei',sans-serif;}\n.tsm2-dialog {display:flex;flex-direction:column;width:560px;max-width:96vw;max-height:90vh;overflow:auto;background:var(--sk-scene,var(--sk-ink,#17202d));border:1px solid var(--sk-edge);border-radius:20px;box-shadow:var(--sk-depth,0 20px 60px #0007);}\n.tsm2-dialog-header {display:flex;align-items:center;gap:10px;padding:14px 16px;font-size:16px;font-weight:650;border-bottom:1px solid var(--sk-edge);background:var(--ui-fill);color:var(--sk-light);}\n.tsm2-dialog-close {margin-left:auto;flex:none;width:30px;height:30px;display:grid;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;color:var(--sk-muted);font-size:23px;line-height:1;}\n.tsm2-dialog-close:hover {color:var(--sk-light);background:var(--ui-selected);border-color:var(--sk-edge);}\n.tsm2-dialog-close:focus-visible {outline:2px solid var(--sk-gold);outline-offset:2px;}\n.tsm2-dialog-body {display:grid;gap:12px;padding:16px;overflow:auto;min-height:0;}\n.tsm2-dialog-footer {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--sk-edge);background:var(--ui-fill);}\n.tsm2-field {display:grid;gap:5px;min-width:0;}\n.tsm2-field input,.tsm2-field select,.tsm2-field textarea,.tsm2-dialog-body>input,.tsm2-forward-controls select {padding:8px 10px;min-width:0;max-width:100%;color:var(--sk-light);background:var(--ui-input,#ffffff0a);border:1px solid var(--sk-edge);border-radius:12px;font:inherit;color-scheme:var(--ui-scheme,dark);}\n.tsm2-field input[type=checkbox] {width:16px;height:16px;accent-color:var(--sk-gold);}\n.tsm2-primary,.tsm2-secondary,.tsm2-danger {padding:7px 12px;border:1px solid var(--sk-edge);border-radius:12px;color:var(--sk-light);background:var(--ui-fill,#ffffff0c);cursor:pointer;font:inherit;overflow-wrap:anywhere;}\n.tsm2-primary {color:var(--sk-gold);border-color:var(--sk-gold);background:rgba(var(--sk-accent-rgb),.12);}\n.tsm2-danger,.danger {color:var(--ui-danger,#ffc5c9);}\n.tsm2-danger {border-color:#b14f5a;background:#b14f5a20;}\n.tsm2-overlay button:disabled,#tabby-session-manager-root button:disabled {opacity:.5;cursor:default;}\n.tsm2-error,.tsm2-status.error {color:var(--ui-danger,#ffc5c9);}\n.tsm2-help,.tsm2-current-log-status {color:var(--sk-muted);font-size:calc(var(--tsm2-font-size,13px) * .923);white-space:pre-line;}\n.tsm2-dialog p {white-space:pre-line;overflow-wrap:anywhere;margin:0;}\n.tsm2-menu {position:fixed;z-index:100020;min-width:220px;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;display:grid;padding:6px;background:var(--sk-scene,var(--sk-ink,#17202d));color:var(--sk-light);border:1px solid var(--sk-edge);border-radius:14px;box-shadow:0 15px 35px #0007;font:13px system-ui;}\n.tsm2-menu-item {display:block;padding:9px 12px;text-align:left;color:inherit;background:transparent;border:0;border-radius:8px;font:inherit;cursor:pointer;}\n.tsm2-menu-item:hover {background:var(--ui-selected);}\n.tsm2-theme-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}\n.tsm2-theme-choice {display:grid;text-align:left;gap:6px;min-height:95px;padding:16px;}\n.tsm2-theme-choice small {font-size:calc(var(--tsm2-font-size,13px) * .85);}\n.tsm2-theme-dialog,.tsm2-wide-dialog {width:760px;}\n.tsm2-theme-sync-toggle {display:flex;align-items:center;gap:8px;}\n.tsm2-forward-dialog {width:960px;}\n.tsm2-forward-detail-dialog {width:600px;}\n.tsm2-connection-alert-dialog {width:620px;max-width:94vw;overflow:hidden;}\n.tsm2-connection-alert-dialog .tsm2-dialog-header {position:relative;padding-left:19px;}\n.tsm2-connection-alert-dialog .tsm2-dialog-header::before {content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sk-gold);box-shadow:0 0 14px rgba(var(--sk-accent-rgb),.55);}\n.tsm2-connection-alert-body {gap:9px;background:color-mix(in srgb,var(--sk-ink) 22%,transparent);}\n.tsm2-connection-alert-row {position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:52px;padding:9px 11px 9px 14px;overflow:hidden;border:1px solid var(--sk-edge);border-radius:13px;background:var(--ui-input,var(--ui-fill,#ffffff08));box-shadow:inset 0 1px 0 var(--ui-highlight,#ffffff16);transition:border-color .15s ease,background .15s ease,transform .15s ease;}\n.tsm2-connection-alert-row::before {content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--sk-muted);}\n.tsm2-connection-alert-row[data-state=connected] {border-color:color-mix(in srgb,var(--ui-success,#b2ceb8) 34%,var(--sk-edge));}\n.tsm2-connection-alert-row[data-state=connected]::before {background:var(--ui-success,#b2ceb8);}\n.tsm2-connection-alert-row[data-state=disconnected] {border-color:color-mix(in srgb,var(--ui-danger,#ffc5c9) 72%,var(--sk-edge));background:color-mix(in srgb,var(--ui-danger,#ffc5c9) 10%,var(--ui-input,var(--ui-fill)));}\n.tsm2-connection-alert-row[data-state=disconnected]::before {background:var(--ui-danger,#ffc5c9);}\n.tsm2-connection-alert-row[data-state=connecting] {border-color:color-mix(in srgb,var(--sk-gold) 72%,var(--sk-edge));background:color-mix(in srgb,var(--sk-gold) 9%,var(--ui-input,var(--ui-fill)));}\n.tsm2-connection-alert-row[data-state=connecting]::before {background:var(--sk-gold);}\n.tsm2-connection-alert-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:560;color:var(--sk-light);}\n.tsm2-connection-alert-status {padding:3px 8px;border:1px solid currentColor;border-radius:999px;white-space:nowrap;color:var(--sk-muted);font-size:12px;line-height:1.25;background:color-mix(in srgb,currentColor 7%,transparent);}\n.tsm2-connection-alert-row[data-state=connected] .tsm2-connection-alert-status {color:var(--ui-success,#b2ceb8);}\n.tsm2-connection-alert-row[data-state=disconnected] .tsm2-connection-alert-status {color:var(--ui-danger,#ffc5c9);}\n.tsm2-connection-alert-row[data-state=connecting] .tsm2-connection-alert-status {color:var(--sk-gold);}\n.tsm2-connection-alert-reconnect {padding:6px 10px;white-space:nowrap;background:color-mix(in srgb,var(--sk-gold) 8%,var(--ui-fill));}\n.tsm2-connection-alert-reconnect:hover:not(:disabled) {background:color-mix(in srgb,var(--sk-gold) 17%,var(--ui-fill));box-shadow:0 0 0 1px color-mix(in srgb,var(--sk-gold) 35%,transparent);}\n.tsm2-connection-alert-reconnect:focus-visible,.tsm2-connection-alert-dialog .tsm2-secondary:focus-visible {outline:2px solid var(--sk-gold);outline-offset:2px;}\n.tsm2-forward-controls,.tsm2-list-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}\n.tsm2-forward-controls label {display:grid;gap:5px;}\n.tsm2-forward-targets {max-height:150px;overflow:auto;}\n.tsm2-forward-target {display:flex;gap:8px;padding:6px 0;}\n.tsm2-forward-output {max-height:340px;overflow:auto;}\n.tsm2-forward-table {border-collapse:collapse;width:100%;font-size:calc(var(--tsm2-font-size,13px) * .923);color:inherit;}\n.tsm2-forward-table td,.tsm2-forward-table th {border-bottom:1px solid var(--sk-edge);padding:8px;text-align:left;overflow-wrap:anywhere;}\n.tsm2-forward-edit-row {display:grid;grid-template-columns:1fr 1fr 70px 1fr 70px 24px;gap:4px;margin:7px 0;}\n.tsm2-forward-edit-row input,.tsm2-forward-edit-row select {width:100%;min-width:0;color:var(--sk-light);background:var(--ui-input);border:1px solid var(--sk-edge);padding:6px;}\n.tsm2-check-list {max-height:340px;overflow:auto;display:grid;gap:6px;border:1px solid var(--sk-edge);padding:8px;border-radius:12px;background:color-mix(in srgb,var(--sk-ink) 12%,transparent);}\n.tsm2-check-row,.tsm2-check-item,.tsm2-import-row {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;min-width:0;padding:10px 12px;overflow-wrap:anywhere;border:1px solid transparent;border-radius:10px;background:var(--ui-fill);transition:background .12s ease,border-color .12s ease;}\n.tsm2-check-row {cursor:pointer;}\n.tsm2-check-row:hover {background:var(--ui-selected);border-color:var(--sk-edge);}\n.tsm2-check-row[data-selected=true] {background:color-mix(in srgb,var(--sk-gold) 10%,var(--ui-fill));border-color:color-mix(in srgb,var(--sk-gold) 48%,var(--sk-edge));}\n.tsm2-check-row>input[type=checkbox] {width:16px;height:16px;margin:3px 0 0;accent-color:var(--sk-gold);}\n.tsm2-check-text {display:grid;gap:3px;min-width:0;}\n.tsm2-check-title {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sk-light);font-weight:620;}\n.tsm2-check-detail {display:block;min-width:0;color:var(--sk-muted);font-size:calc(var(--tsm2-font-size,13px) * .9);line-height:1.35;overflow-wrap:anywhere;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu) :is(button,input,select,span,p,label,small,strong) {text-shadow:none!important;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=liquidGlass] .tsm2-dialog,:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=liquidGlass].tsm2-menu {border-color:#d5e9ff75;box-shadow:inset 0 1px 2px #ffffff66,0 18px 48px #0005;border-radius:22px;}\n.tsm2-overlay[data-tsm-theme=liquidGlass] .tsm2-connection-alert-row {backdrop-filter:blur(15px) saturate(1.18);box-shadow:inset 0 1px 2px #ffffff45,inset 0 -1px #9afff62b;}\n#tabby-session-manager-root[data-tsm-theme=liquidGlass] .tsm2-panel {border-color:#d5e9ff75;box-shadow:inset -1px 0 2px #c8fcff55,0 18px 48px #0005;}\n#tabby-session-manager-root[data-tsm-theme=liquidGlass] :is(.tsm2-search,.tsm2-view-button.selected,.tsm2-profile.active,.tsm2-window-row.active) {border:1px solid #d5e7ff65;box-shadow:inset 0 1px 2px #ffffff66,inset 0 -1px #9afff63d;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-panel {border-right-color:#43e9ff67;border-radius:12px 0 0 0;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-view-button.selected {border-color:#e858ff80;box-shadow:inset 0 -2px #4ff4ff,0 0 17px #c232ff24;}\n#tabby-session-manager-root[data-tsm-theme=modernGradient] .tsm2-profile.active {box-shadow:inset 3px 0 #51f5ff;border-right:2px solid #ff51bd;border-radius:5px;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=modernGradient] :is(input,select,.tsm2-dialog) {border-radius:7px;border-color:#c153ff70;}\n.tsm2-overlay[data-tsm-theme=modernGradient] .tsm2-dialog,.tsm2-menu[data-tsm-theme=modernGradient] {border-left:2px solid #50f3ff99;box-shadow:0 0 32px #ab2af922,0 18px 48px #0005;}\n.tsm2-overlay[data-tsm-theme=modernGradient] .tsm2-connection-alert-row {box-shadow:inset 0 1px #ffffff16,0 0 18px #a92bff12;}\n#tabby-session-manager-root[data-tsm-theme=playfulNeo] .tsm2-panel {border:3px solid #111;border-left:0;border-radius:0;box-shadow:4px 0 #ff666b;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=playfulNeo] :is(.tsm2-dialog,.tsm2-primary,.tsm2-secondary,.tsm2-search) {border:2px solid #111;border-radius:0;box-shadow:3px 3px #111;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu)[data-tsm-theme=playfulNeo] :is(.tsm2-primary,.tsm2-secondary,.tsm2-view-button.selected) {background:#ffe66b;color:#111;}\n.tsm2-overlay[data-tsm-theme=playfulNeo] .tsm2-connection-alert-row {border-width:2px;border-radius:0;box-shadow:3px 3px #111;}\n.tsm2-overlay[data-tsm-theme=playfulNeo] .tsm2-connection-alert-status {border-width:2px;border-radius:0;background:#fff;}\n:is(#tabby-session-manager-root,.tsm2-overlay,.tsm2-menu) option {background:var(--sk-ink);color:var(--sk-light);}\n@media(max-width:700px) {.tsm2-theme-grid{grid-template-columns:1fr}.tsm2-forward-edit-row{grid-template-columns:1fr 1fr 60px}.tsm2-overlay{padding:8px}.tsm2-connection-alert-row{grid-template-columns:minmax(0,1fr) auto}.tsm2-connection-alert-status{justify-self:start}.tsm2-connection-alert-reconnect{grid-column:2;grid-row:1 / span 2;align-self:center}}\n@media(prefers-reduced-motion:reduce) {#tabby-session-manager-root *,.tsm2-overlay *,.tsm2-menu *{transition:none!important;animation:none!important;}}\n\n.tsm2-status[data-kind=error] {color:var(--ui-danger,#ffc5c9);}\n.tsm2-connection-alert-error {display:block;grid-column:1 / -1;color:var(--ui-danger,#ffc5c9);font-size:12px;margin-top:2px;}\n\n.tsm2-window-bottom{flex-wrap:wrap}.tsm2-window-actions{margin-left:auto;gap:4px}.tsm2-window-link{padding:1px 2px;font-size:inherit}.tsm2-window-bottom>span:first-child{flex:1 1 70px}.tsm2-window-row{height:auto;min-height:var(--tsm2-window-height,62px)}\n\n.tsm2-window-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0;max-width:100%;flex:0 1 auto;white-space:normal}.tsm2-window-link{white-space:nowrap}\n";
 class SessionConfigProvider extends core.ConfigProvider {
-  constructor() {super();this.defaults={sessionManager:{favoriteIds:[],recentConnections:[],confirmProfileIds:[],importEncoding:'auto',sidebarWidth:280,sidebarFontSize:13,sidebarVisible:true,dockMode:'pinned',collapsedList:[],appearanceMode:'layered',accentMode:'theme',colorPreset:'slate',themePreset:'nocturneGlass',language: 'auto',sessionInfoExpanded:false,syncHostTheme:true,syncTerminalTheme:false,terminalThemeBackup:null,panelColor:'slate',textColor:'light'},hotkeys:{[HOTKEY_ID]:['Ctrl-Alt-S']}};}
+  constructor() {super();this.defaults={sessionManager:{favoriteIds:[],recentConnections:[],confirmProfileIds:[],importEncoding:'auto',sidebarWidth:280,sidebarFontSize:13,sidebarVisible:true,dockMode:'pinned',collapsedList:[],appearanceMode:'layered',accentMode:'theme',colorPreset:'slate',themePreset:'nocturneGlass',language: 'auto',sessionInfoExpanded:false,disconnectAlerts:false,doubleClickDelay:500,syncHostTheme:true,syncTerminalTheme:false,terminalThemeBackup:null,panelColor:'slate',textColor:'light'},hotkeys:{[HOTKEY_ID]:['Ctrl-Alt-S']}};}
 }
 SessionConfigProvider.ɵfac=()=>new SessionConfigProvider();
 SessionConfigProvider.ɵprov=coreAngular.ɵɵdefineInjectable({token:SessionConfigProvider,factory:SessionConfigProvider.ɵfac,providedIn:'root'});
@@ -25,17 +25,121 @@ class SessionManagerService {
     this.runInZone(()=>{this.closeContextMenu();document.querySelectorAll('.tsm2-overlay').forEach(overlay=>overlay.remove());this.render();if(typeof window!=='undefined')window.dispatchEvent(new Event('tabby-session-suite-language-changed'));});
   }
 
-  getThemePalettes() { return {"graphiteGlass":{"label":"石墨月光","note":"原炭灰玻璃底 · 加强文字对比","a":"#17191e","b":"#252930","glow":"166,177,194","accent":"#dbe9f9","fg":"#f3f4f6","muted":"#dce1e8"},"obsidianChampagne":{"label":"曜石香槟","note":"近黑中性底 · 柔和香槟金","a":"#151619","b":"#151619","accent":"#d9bd89","fg":"#f4f3ef","muted":"#c8c5bd","edge":"#38393f","fill":"#ffffff09"},"warmFrost":{"label":"暖霜石墨","note":"微黄奶霜底 · 深黑字","a":"#f1eddf","b":"#f1eddf","accent":"#59492d","fg":"#171714","muted":"#414037","edge":"#d0c8b4","fill":"#fffdf344","light":true},"nocturneGlass":{"label":"夜航玻璃","note":"深墨大底 · 局部玻璃受光","a":"#0b1322","b":"#0b1322","accent":"#e4b863","fg":"#f0f2f6","muted":"#a6afbf","edge":"#ffffff26","fill":"#ffffff0b","scene":"radial-gradient(ellipse at 100% 22%,rgba(124,156,196,.075),transparent 35%),radial-gradient(ellipse at 0% 85%,rgba(228,184,99,.025),transparent 30%),#0b1322"},"ghibliSky":{"label":"吉卜力晴空","note":"天空蓝 · 奶油与薄荷","a":"#8bcfe4","b":"#9ad7e6","accent":"#1d493c","fg":"#142c29","muted":"#29413e","edge":"#73b5b6","fill":"#f9f4df75","input":"#f8f5e8d9","light":true,"scene":"radial-gradient(ellipse at 0% 0%,#d3f1f5 0,transparent 35%),linear-gradient(170deg,#8bcfe4,#9ad7e6)"},"playfulNeo":{"label":"俏皮野兽派","note":"青绿 · 亮黄 · 珊瑚红与硬阴影","a":"#4ecdc4","b":"#4ecdc4","accent":"#111111","fg":"#111111","muted":"#24312f","edge":"#111111","fill":"#ffffff","input":"#ffffff","light":true},"liquidGlass":{"label":"流动玻璃","note":"通透叠层 · 青紫折射与柔亮边缘","a":"#252b3b","b":"#24343d","fg":"#f4f2ff","muted":"#e3dfef","accent":"#a3eeea","edge":"#d5e9ff75","fill":"#ffffff0d","input":"linear-gradient(120deg,#ffffff22,#c3bfff0d,#aeffff16)","selected":"linear-gradient(130deg,#ffffff1c,#b8beff0e 45%,#a9ffeb18)","scene":"radial-gradient(ellipse at -25% 15%,#a879e95c,transparent 58%),radial-gradient(ellipse at 140% 75%,#5ae2da52,transparent 60%),linear-gradient(145deg,#36374b,#242d3b)"},"modernGradient":{"label":"现代渐变","note":"赛博朋克 · 电紫、霓虹青与玫红","a":"#100c20","b":"#1d0f29","fg":"#f4f2ff","muted":"#ccc5df","accent":"#5df6ff","edge":"#c153ff50","fill":"#ffffff08","input":"#140f27","selected":"linear-gradient(100deg,#a626f860,#e91ba538,#00edff20)","scene":"radial-gradient(ellipse at 0% 5%,#7922c94a,transparent 65%),radial-gradient(ellipse at 100% 100%,#ff1fa92b,transparent 55%),linear-gradient(155deg,#1a102c,#0b0c20)"}}; }
+  getThemePalettes() { return {
+  "graphiteGlass": {
+    "label": "石墨月光",
+    "note": "原炭灰玻璃底 · 加强文字对比",
+    "a": "#17191e",
+    "b": "#252930",
+    "glow": "166,177,194",
+    "accent": "#dbe9f9",
+    "fg": "#f3f4f6",
+    "muted": "#dce1e8"
+  },
+  "obsidianChampagne": {
+    "label": "曜石香槟",
+    "note": "近黑中性底 · 柔和香槟金",
+    "a": "#151619",
+    "b": "#151619",
+    "accent": "#d9bd89",
+    "fg": "#f4f3ef",
+    "muted": "#c8c5bd",
+    "edge": "#38393f",
+    "fill": "#ffffff09"
+  },
+  "warmFrost": {
+    "label": "暖霜石墨",
+    "note": "微黄奶霜底 · 深黑字",
+    "a": "#f1eddf",
+    "b": "#f1eddf",
+    "accent": "#59492d",
+    "fg": "#171714",
+    "terminalFg": "#11110e",
+    "muted": "#414037",
+    "edge": "#d0c8b4",
+    "fill": "#fffdf344",
+    "light": true
+  },
+  "nocturneGlass": {
+    "label": "夜航玻璃",
+    "note": "深墨大底 · 局部玻璃受光",
+    "a": "#0b1322",
+    "b": "#0b1322",
+    "accent": "#e4b863",
+    "fg": "#f0f2f6",
+    "muted": "#a6afbf",
+    "edge": "#ffffff26",
+    "fill": "#ffffff0b",
+    "scene": "radial-gradient(ellipse at 100% 22%,rgba(124,156,196,.075),transparent 35%),radial-gradient(ellipse at 0% 85%,rgba(228,184,99,.025),transparent 30%),#0b1322"
+  },
+  "ghibliSky": {
+    "label": "吉卜力晴空",
+    "note": "天空蓝 · 奶油与薄荷",
+    "a": "#8bcfe4",
+    "b": "#9ad7e6",
+    "accent": "#1d493c",
+    "fg": "#142c29",
+    "terminalFg": "#061b18",
+    "muted": "#29413e",
+    "edge": "#73b5b6",
+    "fill": "#f9f4df75",
+    "input": "#f8f5e8d9",
+    "light": true,
+    "scene": "radial-gradient(ellipse at 0% 0%,#d3f1f5 0,transparent 35%),linear-gradient(170deg,#8bcfe4,#9ad7e6)"
+  },
+  "playfulNeo": {
+    "label": "俏皮野兽派",
+    "note": "青绿 · 亮黄 · 珊瑚红与硬阴影",
+    "a": "#4ecdc4",
+    "b": "#4ecdc4",
+    "accent": "#111111",
+    "fg": "#111111",
+    "terminalFg": "#080b0a",
+    "muted": "#24312f",
+    "edge": "#111111",
+    "fill": "#ffffff",
+    "input": "#ffffff",
+    "light": true
+  },
+  "liquidGlass": {
+    "label": "流动玻璃",
+    "note": "通透叠层 · 青紫折射与柔亮边缘",
+    "a": "#252b3b",
+    "b": "#24343d",
+    "fg": "#f4f2ff",
+    "muted": "#e3dfef",
+    "accent": "#a3eeea",
+    "edge": "#d5e9ff75",
+    "fill": "#ffffff0d",
+    "input": "linear-gradient(120deg,#ffffff22,#c3bfff0d,#aeffff16)",
+    "selected": "linear-gradient(130deg,#ffffff1c,#b8beff0e 45%,#a9ffeb18)",
+    "scene": "radial-gradient(ellipse at -25% 15%,#a879e95c,transparent 58%),radial-gradient(ellipse at 140% 75%,#5ae2da52,transparent 60%),linear-gradient(145deg,#36374b,#242d3b)"
+  },
+  "modernGradient": {
+    "label": "现代渐变",
+    "note": "赛博朋克 · 电紫、霓虹青与玫红",
+    "a": "#100c20",
+    "b": "#1d0f29",
+    "fg": "#f4f2ff",
+    "muted": "#ccc5df",
+    "accent": "#5df6ff",
+    "edge": "#c153ff50",
+    "fill": "#ffffff08",
+    "input": "#140f27",
+    "selected": "linear-gradient(100deg,#a626f860,#e91ba538,#00edff20)",
+    "scene": "radial-gradient(ellipse at 0% 5%,#7922c94a,transparent 65%),radial-gradient(ellipse at 100% 100%,#ff1fa92b,transparent 55%),linear-gradient(155deg,#1a102c,#0b0c20)"
+  }
+}; }
 
   applyThemeToSurface(surface) {
     const p = this.getThemePalettes()[this.themePreset] || this.getThemePalettes().nocturneGlass;
     surface.dataset.tsmTheme = this.themePreset;
     surface.dataset.modernTheme = String(this.themePreset !== 'graphiteGlass');
-    for (const [key,value] of Object.entries({'--sk-ink':p.a,'--sk-accent-rgb':p.accent.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16)).join(','),'--sk-gold':p.accent,'--sk-scene':'radial-gradient(ellipse at 90% 0%,rgba('+p.glow+',.25),transparent 58%),linear-gradient(155deg,'+p.a+','+p.b+')','--theme-bg-1':p.a,'--tsm2-accent':p.accent,'--tsm2-fg':'#e8edf5','--tsm2-muted':'#aab8ca'})) surface.style.setProperty(key,value);
-    const customKeys=['--sk-light','--sk-muted','--sk-edge','--sk-depth','--ui-scheme','--ui-fill','--ui-input','--ui-selected','--ui-highlight','--ui-danger','--ui-success'];
+    for (const [key,value] of Object.entries({'--sk-ink':p.a,'--sk-accent-rgb':p.accent.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16)).join(','),'--sk-gold':p.accent,'--sk-scene':'radial-gradient(ellipse at 90% 0%,rgba('+(p.glow||'166,177,194')+',.25),transparent 58%),linear-gradient(155deg,'+p.a+','+p.b+')','--theme-bg-1':p.a,'--tsm2-accent':p.accent,'--tsm2-fg':'#e8edf5','--tsm2-muted':'#aab8ca','--ui-backdrop':'#030712b8'})) surface.style.setProperty(key,value);
+    const customKeys=['--sk-light','--sk-muted','--sk-edge','--sk-depth','--ui-scheme','--ui-fill','--ui-input','--ui-selected','--ui-highlight','--ui-danger','--ui-success','--ui-backdrop'];
     customKeys.forEach(key=>surface.style.removeProperty(key));
     if(this.themePreset === 'graphiteGlass') { for(const [key,value] of Object.entries({'--sk-light':p.fg,'--sk-muted':p.muted,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted})) surface.style.setProperty(key,value); return; }
-    const values={'--sk-scene':p.scene||p.a,'--sk-light':p.fg,'--sk-muted':p.muted,'--sk-edge':p.edge,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted,'--sk-depth':p.light?'0 12px 32px #00000018':'0 18px 48px #03071255,inset 0 1px 0 #ffffff26','--ui-scheme':p.light?'light':'dark','--ui-fill':p.fill,'--ui-input':p.input||p.fill,'--ui-selected':p.selected||(p.light?'#ffffffb0':'#ffffff14'),'--ui-highlight':p.light?'#ffffff99':'#ffffff20','--ui-danger':p.light?'#9b2535':'#ffc5c9','--ui-success':p.light?'#19442d':'#b2ceb8'};
+    const values={'--sk-scene':p.scene||p.a,'--sk-light':p.fg,'--sk-muted':p.muted,'--sk-edge':p.edge,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted,'--sk-depth':p.light?'0 12px 32px #00000018':'0 18px 48px #03071255,inset 0 1px 0 #ffffff26','--ui-scheme':p.light?'light':'dark','--ui-fill':p.fill,'--ui-input':p.input||p.fill,'--ui-selected':p.selected||(p.light?'#ffffffb0':'#ffffff14'),'--ui-highlight':p.light?'#ffffff99':'#ffffff20','--ui-danger':p.light?'#9b2535':'#ffc5c9','--ui-success':p.light?'#19442d':'#b2ceb8','--ui-backdrop':p.light?'#19304752':'#030712b8'};
     Object.entries(values).forEach(([key,value])=>surface.style.setProperty(key,value));
   }
 
@@ -163,12 +267,13 @@ class SessionManagerService {
       }
       chain.forEach(id => visited.add(id));
     }
-    const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups };
+    const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups, timestampSettings: this.timestampSettingsForBackup(data.timestampSettings) };
     const keys = new Set(this.profiles.map(profile => this.profileIdentityKey(profile)));
     data.profiles.forEach((raw, index) => {
       if (!raw || !raw.name || !['ssh', 'telnet', 'local', 'serial'].includes(raw.type)) { plan.invalid.push({ index: index + 1, message: this.t('名称为空或协议不受支持。') }); return; }
       const options = this.safeBackupOptions(raw.type, raw.options);
       const profile = { name: this.safeImportText(raw.name, 256), type: raw.type, color: this.validColor(raw.color), description: this.safeImportText(raw.description, 2000), host: options.host || options.target || '', port: options.port, username: options.user || options.username || '', groupRef: String(raw.groupRef || ''), groupPath: byId.has(String(raw.groupRef || '')) ? '' : this.canonicalGroupPath(raw.groupPath), backupOptions: options, favorite: raw.favorite === true, confirmBeforeConnect: raw.confirmBeforeConnect === true };
+      if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
       if (['ssh', 'telnet'].includes(raw.type) && !profile.host) profile.pendingHost = true;
       const key = this.profileIdentityKey(profile), conflict = keys.has(key); keys.add(key);
       const entry = { index: index + 1, profile, conflict }; plan.entries.push(entry); if (conflict) plan.conflicts.push(entry);
@@ -193,11 +298,15 @@ class SessionManagerService {
   }
 
   async toggleFavorite(profile) {
-    const state = this.featureState();
-    const ids = new Set((state.favoriteIds || []).map(String));
-    if (ids.has(String(profile.id))) ids.delete(String(profile.id)); else ids.add(String(profile.id));
-    state.favoriteIds = Array.from(ids);
-    await this.saveFeatureState(); this.treeModel = null; this.render();
+    await this.toggleProfileFlag('favoriteIds',profile);this.treeModel = null;this.render();
+  }
+
+  async toggleProfileFlag(key,profile) {
+    const id=String(profile.id),queueKey=key+'\u001f'+id;this.profileFlagWrites||=new Map();
+    const run=async()=>{const state=this.featureState(),ids=new Set((state[key]||[]).map(String)),before=ids.has(id);before?ids.delete(id):ids.add(id);state[key]=Array.from(ids);
+      try{await this.saveFeatureState();}catch(error){if(this.featureState()===state){const current=new Set((state[key]||[]).map(String));if(current.has(id)!==before){before?current.add(id):current.delete(id);state[key]=Array.from(current);}}throw error;}};
+    const pending=(this.profileFlagWrites.get(queueKey)||Promise.resolve()).then(run,run);this.profileFlagWrites.set(queueKey,pending);
+    try{return await pending;}finally{if(this.profileFlagWrites.get(queueKey)===pending)this.profileFlagWrites.delete(queueKey);}
   }
 
   async updateRecentConnections(transform) {
@@ -238,6 +347,7 @@ class SessionManagerService {
     try { await this.saveFeatureState(); } catch (error) { this.log(this.t('保存最近打开记录失败'), error); }
   }
 
+  setViewMode(value) {this.viewMode=value;const root=this.getRoot();const recentActions=root?.querySelector('.tsm2-recent-actions');if(recentActions)recentActions.hidden=value!=='recent';root?.querySelectorAll('[data-view]').forEach(item=>{const selected=item.dataset.view===value;item.classList.toggle('selected',selected);item.setAttribute('aria-pressed',String(selected));});this.refreshSearchTree();}
   renderFeatureBar(panel) {
     const bar = document.createElement('div'); bar.className = 'tsm2-feature-bar';
     [
@@ -246,7 +356,7 @@ class SessionManagerService {
       ['recent', this.t('最近'), ['M3 11a9 9 0 1 1 2.6 7.4 M3 4v7h7 M12 7v5l3 2']],
       ['opened', this.t('已开窗口'), ['M8 7V3h13v13h-4 M3 8h13v13H3z']]
     ].forEach(([value, label, paths]) => {
-      const button = this.createSvgButton(paths, label, () => { this.viewMode = value; const recentActions = this.getRoot().querySelector('.tsm2-recent-actions'); if (recentActions) recentActions.hidden = value !== 'recent'; this.refreshSearchTree(); this.getRoot().querySelectorAll('.tsm2-feature-bar button').forEach(item => { const selected = item.dataset.view === value; item.classList.toggle('selected', selected); item.setAttribute('aria-pressed', String(selected)); }); });
+      const button = this.createSvgButton(paths, label, () => this.setViewMode(value));
       button.className = 'tsm2-view-button' + ((this.viewMode || 'all') === value ? ' selected' : '');
       button.setAttribute('aria-pressed', String((this.viewMode || 'all') === value));
       button.firstElementChild.setAttribute('aria-hidden', 'true');
@@ -289,6 +399,19 @@ class SessionManagerService {
     return result;
   }
 
+  syncOpenProfileName(profileId, name) {
+    const id=String(profileId||'');let updated=0;
+    for(const item of this.getOpenTabs()){
+      const tab=item.tab,top=item.top,profile=tab&&tab.profile;if(!profile||String(profile.id)!==id)continue;
+      const previousName=this.profileName(profile),previousTabTitle=tab.displayTitle||tab.title||previousName,previousTopTitle=top&&top!==tab?(top.displayTitle||top.title||''):'';
+      try{profile.name=name;delete profile.sessionManagerGeneratedName;}catch{try{tab.profile={...profile,name};delete tab.profile.sessionManagerGeneratedName;}catch{continue;}}
+      if(typeof tab.setTitle==='function')tab.setTitle(name);else{tab.title=name;tab.titleChange?.next?.(tab.displayTitle||name);}
+      if(top&&top!==tab&&!top.customTitle&&[previousName,previousTabTitle].includes(previousTopTitle)){if(typeof top.setTitle==='function')top.setTitle(name);else{top.title=name;top.titleChange?.next?.(top.displayTitle||name);}}
+      updated++;
+    }
+    this.refreshConnections(false);this.refreshSearchTree?.();this.renderDisconnectAlert?.();return updated;
+  }
+
   refreshConnections(recordNew) {
     this.syncSplitFocusSubscriptions();
     this.syncWindowNumbers();
@@ -305,10 +428,10 @@ class SessionManagerService {
         if (recordNew && this.profileById(id)) void this.rememberOpened(profile);
       }
     }
-    const signature = JSON.stringify(Array.from(map, ([id, items]) => [id, items.map(item => item.tab.session && item.tab.session.open === true)]));
+    const signature = JSON.stringify(Array.from(map, ([id, items]) => [id, items.map(item => this.sessionForTab(item.tab)?.open === true)]));
     const changed = signature !== this.connectionSignature;
     if(this.expandedWindowProfiles)for(const id of this.expandedWindowProfiles){const before=this.connectionMap?.get(id)||[],after=map.get(id)||[];if(!after.some(item=>before.some(old=>old.tab===item.tab)))this.expandedWindowProfiles.delete(id);}
-    this.connectionMap = map; this.connectionSignature = signature;
+    this.connectionMap = map; this.connectionSignature = signature;this.updateConnectionHealth(map);
     this.updateUnifiedLogUI(false);
     if (changed && this.getRoot() && !this.destroyed) this.refreshSearchTree();
   }
@@ -317,22 +440,8 @@ class SessionManagerService {
     if (!this.appService) return '';
     const windows = this.connectionMap && this.connectionMap.get(String(profile.id)) || [];
     if (!windows.length) return '';
-    const connected = windows.filter(item => item.tab.session && item.tab.session.open === true).length;
+    const connected = windows.filter(item => this.sessionForTab(item.tab)?.open === true).length;
     return connected ? '● ' + connected + '/' + windows.length : this.t('已开 ') + windows.length;
-  }
-
-  async showOpenWindows(profile) {
-    this.refreshConnections(false);
-    const windows = this.connectionMap && this.connectionMap.get(String(profile.id)) || [];
-    if (!windows.length) { this.notify(this.t('当前 Tabby 窗口内没有此会话的终端。'), 'info'); return; }
-    const ref = this.createOverlay(this.t('切换到已打开窗口'));
-    const body = document.createElement('div'); body.className = 'tsm2-dialog-body';
-    windows.forEach((item, index) => body.appendChild(this.createButton(this.t('窗口 ') + (index + 1) + ' · ' + (item.tab.displayTitle || item.tab.title || profile.name) + (item.tab.session && item.tab.session.open ? this.t('（已连接）') : this.t('（连接状态待确认）')), this.t('切换终端窗口'), () => {
-      if (!this.getOpenTabs().some(current => current.tab === item.tab)) throw new Error(this.t('窗口已关闭，请刷新后重试。'));
-      this.runInZone(() => { this.appService.selectTab(item.top); if (item.top !== item.tab && typeof item.top.focus === 'function') item.top.focus(item.tab); });
-      ref.overlay.remove();
-    }, 'tsm2-secondary')));
-    ref.dialog.appendChild(body);
   }
 
   productionRequired(profile) {
@@ -340,9 +449,7 @@ class SessionManagerService {
   }
 
   async toggleProduction(profile) {
-    const state = this.featureState(), ids = new Set((state.confirmProfileIds || []).map(String));
-    if (ids.has(String(profile.id))) ids.delete(String(profile.id)); else ids.add(String(profile.id));
-    state.confirmProfileIds = Array.from(ids); await this.saveFeatureState(); this.render();
+    await this.toggleProfileFlag('confirmProfileIds',profile);this.render();
   }
 
   connectionSummary(profile) {
@@ -395,8 +502,7 @@ class SessionManagerService {
   }
 
   async guardedWriteProfile(profile, original) {
-    await this.checkEditConflict(profile, original);
-    await this.writeProfile(profile, false);
+    await this.writeProfile(profile, false, original);
   }
 
   deletionImpact(profileIds, groupIds) {
@@ -482,10 +588,10 @@ class SessionManagerService {
       summary.textContent = readonly ? this.t('共 ') + items.length + this.t(' 条；筛选 ') + rows.length + this.t(' 条') : this.t('已选 ') + selected.size + ' / ' + items.filter(item => !item.disabled).length + this.t('；筛选 ') + rows.length + this.t(' 条');
       list.replaceChildren();
       rows.slice(page * pageSize, (page + 1) * pageSize).forEach(item => {
-        const row = document.createElement('label'); row.className = 'tsm2-check-row';
+        const row = document.createElement('label'); row.className = 'tsm2-check-row'; row.dataset.selected = String(selected.has(item.key));
         const checkbox = this.input('checkbox'); checkbox.checked = selected.has(item.key); checkbox.disabled = !!item.disabled;
-        checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(item.key); else selected.delete(item.key); summary.textContent = this.t('已选 ') + selected.size + this.t('；筛选 ') + rows.length + this.t(' 条'); if (onChange) onChange(); });
-        const text = document.createElement('span'), title = document.createElement('strong'), detail = document.createElement('small'); title.textContent = item.label; detail.textContent = item.detail || ''; text.append(title, detail); if (!readonly) row.appendChild(checkbox); row.appendChild(text); list.appendChild(row);
+        checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(item.key); else selected.delete(item.key); row.dataset.selected = String(checkbox.checked); summary.textContent = this.t('已选 ') + selected.size + this.t('；筛选 ') + rows.length + this.t(' 条'); if (onChange) onChange(); });
+        const text = document.createElement('span'), title = document.createElement('strong'), detail = document.createElement('small'); text.className = 'tsm2-check-text'; title.className = 'tsm2-check-title'; detail.className = 'tsm2-check-detail'; title.textContent = item.label; detail.textContent = item.detail || ''; text.append(title, detail); if (!readonly) row.appendChild(checkbox); row.appendChild(text); list.appendChild(row);
       });
       pager.replaceChildren(this.createButton(this.t('上一页'), this.t('上一页'), () => { page = Math.max(0, page - 1); draw(); }, 'tsm2-secondary'), document.createTextNode((page + 1) + ' / ' + pages), this.createButton(this.t('下一页'), this.t('下一页'), () => { page = Math.min(pages - 1, page + 1); draw(); }, 'tsm2-secondary'));
     };
@@ -497,7 +603,7 @@ class SessionManagerService {
   }
 
   showBulkManager() {
-    const ref = this.createOverlay(this.t('批量管理会话')); ref.dialog.classList.add('tsm2-wide-dialog');
+    const ref = this.createOverlay(this.t('批量管理会话')); ref.dialog.classList.add('tsm2-wide-dialog','tsm2-bulk-dialog'); const header = ref.dialog.querySelector('.tsm2-dialog-header'); header?.append(this.createButton('×', this.t('关闭'), () => ref.overlay.remove(), 'tsm2-icon tsm2-dialog-close'));
     const body = document.createElement('div'); body.className = 'tsm2-dialog-body';
     const selected = new Set();
     this.createPagedChecklist(body, this.liveProfiles().map(profile => ({ key: String(profile.id), label: this.profileName(profile), detail: this.connectionSummary(profile) + ' · ' + this.displayGroup(profile.group) })), selected);
@@ -551,11 +657,11 @@ class SessionManagerService {
   }
 
   async waitForOpenedTab(tab, timeout) {
-    if (!tab || !Object.prototype.hasOwnProperty.call(tab, 'session') && !('session' in tab)) return 'opened';
+    if (!tab || !('session' in tab) && !('sshSession' in tab)) return 'opened';
     const deadline = Date.now() + (timeout || 30000);
     while (!this.destroyed && Date.now() < deadline) {
-      if (tab.session && tab.session.open === true) return 'connected';
       if (this.appService && !this.getOpenTabs().some(item => item.tab === tab)) return 'closed';
+      if (this.sessionForTab(tab)?.open === true) return 'connected';
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     return 'pending';
@@ -605,7 +711,7 @@ class SessionManagerService {
     try {
       // Preserve empty directories, then isolate each profile transaction for retry.
       let prepared;
-      try { prepared = await this.applyImportPlan({ ...plan, groupPaths: (plan.groupPaths || []).concat(plan.entries.map(entry => entry.profile.groupPath).filter(Boolean)), entries: [], invalid: [] }, mode); }
+      try { prepared = await this.applyImportPlan({ ...plan, timestampSettings: plan.entries.length ? undefined : plan.timestampSettings, groupPaths: (plan.groupPaths || []).concat(plan.entries.map(entry => entry.profile.groupPath).filter(Boolean)), entries: [], invalid: [] }, mode); }
       catch (error) {
         plan.entries.forEach(entry => { report.results.push({ index: entry.index, name: entry.profile.name, sourceFile: entry.sourceFile || '', status: 'failed', reason: this.t('目录准备失败：') + String(this.t(error.message) || error) }); report.failedEntries.push(entry); });
         if (!plan.entries.length) report.results.push({ name: this.t('目录结构'), status: 'failed', reason: String(this.t(error.message) || error) });
@@ -671,6 +777,16 @@ class SessionManagerService {
     return this.windowNumbers.get(tab) || 1;
   }
 
+  tabNavigationNumber(tab) {
+    const item=this.getOpenTabs().find(entry=>entry.tab===tab),index=item?this.appService.tabs.indexOf(item.top):-1;
+    return index>=0?index+1:this.windowNumber(tab);
+  }
+
+  tabNavigationTitle(item) {
+    const tab=item.tab,top=item.top||tab;
+    return top.displayTitle||top.title||tab.displayTitle||tab.title||this.profileName(tab.profile);
+  }
+
   tabLogInfo(tab) {
     return this.logger && typeof this.logger.describeTab === 'function' ? this.logger.describeTab(tab) : null;
   }
@@ -714,7 +830,7 @@ class SessionManagerService {
       this.profileWindowClickTimer=null;if(this.destroyed)return;
       const row=Array.from(this.getRoot()?.querySelectorAll('.tsm2-profile')||[]).find(n=>n.dataset.profileId===String(profile.id));
       if(row)this.toggleProfileWindowRows(profile,row);
-    },500);
+    },this.doubleClickDelay||500);
   }
   toggleProfileWindowRows(profile,row) {
     const id=String(profile.id),items=this.connectionMap?.get(id)||[];if(!items.length)return;
@@ -734,15 +850,15 @@ class SessionManagerService {
   }
   async runWindowConnectionAction(item,action) {
     if(!this.getOpenTabs().some(x=>x.tab===item.tab))throw Error(this.t('该终端窗口已关闭。'));
-    this.windowConnectionBusy||=new WeakSet();const tab=item.tab;if(this.windowConnectionBusy.has(tab))return;this.windowConnectionBusy.add(tab);
+    this.windowConnectionBusy||=new WeakSet();const tab=item.tab;if(this.windowConnectionBusy.has(tab))return;this.windowConnectionBusy.add(tab);this.reconnectErrors?.delete(tab);this.renderDisconnectAlert?.();
     try{
-      if(action==='reconnect'){if(typeof tab.reconnect!=='function')throw Error(this.t('此窗口不支持重新连接'));await tab.reconnect();}
+      if(action==='reconnect'){const reconnect=this.reconnectMethodForTab(tab);if(!reconnect)throw Error(this.t('此窗口不支持重新连接'));try{await reconnect();if(!await this.waitForSessionOpen(tab))this.reconnectErrors?.set(tab,'连接未建立');}catch(error){this.reconnectErrors?.set(tab,String(error?.message||error));throw error;}}
       else if(action==='close'){
         if(tab.effectivelyPinned)throw Error(this.t('请先取消固定此窗口'));
         if(item.top===tab)await this.appService.closeTab(tab,true);
         else {if(typeof tab.canClose==='function'&&!await tab.canClose())return;await tab.destroy();}
       }
-    }finally{this.windowConnectionBusy.delete(tab);this.refreshConnections(false);this.refreshSearchTree();}
+    }finally{this.windowConnectionBusy.delete(tab);this.refreshConnections(false);this.refreshSearchTree();this.renderDisconnectAlert?.();}
   }
   renderWindowRow(container, item) {
     const tab = item.tab, info = this.tabLogInfo(tab);
@@ -761,7 +877,7 @@ class SessionManagerService {
     const toggle = this.createButton(info && info.recording ? this.t('停止') : this.t('记录'), this.t('控制此窗口日志'), () => this.runWindowLogAction(tab, info && info.recording ? 'stop' : info && info.lastOutputPath ? 'resume' : 'start'), 'tsm2-window-link');
     toggle.disabled = !info || !!info.stopping || !!(this.logBusy && this.logBusy.has(info.sessionKey));
     const view = this.createButton(this.t('查看'), this.t('查看此窗口最近日志'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-window-link'); view.disabled = !info || !(info.outputPath || info.lastOutputPath);
-    const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-window-link');const close=this.createButton(this.t('关闭'),this.t('关闭此窗口'),()=>this.runWindowConnectionAction(item,'close'),'tsm2-window-link');reconnect.disabled=typeof tab.reconnect!=='function'||!!this.windowConnectionBusy?.has(tab);close.disabled=!!this.windowConnectionBusy?.has(tab);actions.append(toggle, view, reconnect, close); bottom.append(time, actions); row.append(top, address, bottom);
+    const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-window-link');const close=this.createButton(this.t('关闭'),this.t('关闭此窗口'),()=>this.runWindowConnectionAction(item,'close'),'tsm2-window-link');reconnect.disabled=!this.reconnectMethodForTab(tab)||!!this.windowConnectionBusy?.has(tab);close.disabled=!!this.windowConnectionBusy?.has(tab);actions.append(toggle, view, reconnect, close); bottom.append(time, actions); row.append(top, address, bottom);
     row.addEventListener('click', event => { if (!event.target.closest('button')) this.focusWindow(item); });
     container.appendChild(row);
   }
@@ -866,11 +982,14 @@ class SessionManagerService {
     } catch (error) { this.notify(String(this.t(error.message) || this.t('日志操作失败。')), 'error'); }
     finally { this.logBusy.delete(info.sessionKey); this.updateUnifiedLogUI(true); }
   }
+
   constructor(config, profilesService, zone, ngbModal, passwordStorage, appService, logger, selector) {
     Object.assign(this,{config,profilesService,zone,ngbModal,passwordStorage,appService,logger,selector});
     this.profiles=[];this.groups=[];this.viewMode='all';this.searchQuery='';this.activeProfileId=null;
     this.collapsedFolders=new Set();this.connectionMap=new Map();this.undoStack=[];this.subscriptions=[];
-    this.sidebarWidth=280;this.isVisible=true;this.dockMode='pinned';this.themePreset='nocturneGlass';
+    this.sidebarWidth=280;this.sidebarFontSize=13;this.isVisible=true;this.dockMode='pinned';this.themePreset='nocturneGlass';
+    this.doubleClickDelay=500;this.connectionHealthStates=new Map();this.connectionHealthSubscriptions=new Map();this.connectionHealthReady=false;this.reconnectErrors=new WeakMap();this.disconnectAlertOverlay=null;
+    this.configReadySeen=false;this.profileReadError='';this.groupReadError='';
     if(typeof suiteSettingsController!=='undefined')this.releaseSettingsController=suiteSettingsController.register(this.config,this);
     this.startTimer=setTimeout(()=>this.start(),0);
   }
@@ -880,22 +999,78 @@ class SessionManagerService {
     if(typeof SessionHostThemeSync==='function')this.hostThemeSync=new SessionHostThemeSync(this.config,this.appService,()=>this.getThemePalettes(),(m,e)=>this.log(m,e));
     if(typeof installSharedCredentialGuard==='function')this.removeCredentialGuard=installSharedCredentialGuard(this.profilesService,this.config);
     const listen=(stream,fn)=>{if(stream&&stream.subscribe)this.trackSubscription(stream.subscribe(fn));};
-    listen(this.config&&this.config.ready$,()=>{this.loadUIState();void this.refreshAndRender();if(this.hostThemeSync)void this.hostThemeSync.initialize(this.themePreset).catch(e=>this.notify(e.message,'error'));});
+    this.beginConfigReadyRefresh(listen);
     listen(this.config&&this.config.changed$,()=>{this.loadUIState();this.applyAppearance();this.scheduleRefresh();});
     for(const name of ['tabsChanged$','tabOpened$','tabClosed$'])listen(this.appService&&this.appService[name],()=>{this.refreshConnections(true);this.scheduleSearchTreeRefresh();});
     listen(this.appService&&this.appService.activeTabChange$,()=>this.handleActiveSessionChange());
     this.syncTimer=setInterval(()=>{this.refreshIfConfigChanged();this.updateUnifiedLogUI(false);},3000);
+    this.healthTimer=setInterval(()=>this.checkConnectionHealth(),1000);
+  }
+  hasReadyConfigStore() {const store=this.config?.store;return !!store&&Array.isArray(store.profiles)&&Array.isArray(store.groups);}
+  beginConfigReadyRefresh(listen) {
+    const ready=this.config?.ready$;
+    if(ready&&typeof ready.subscribe==='function'){listen(ready,()=>this.handleConfigReady());return;}
+    if(this.hasReadyConfigStore())this.handleConfigReady();
+  }
+  handleConfigReady() {
+    if(this.configReadySeen||this.destroyed)return;this.configReadySeen=true;this.loadUIState();void this.refreshAndRender();
     if(this.hostThemeSync)void this.hostThemeSync.initialize(this.themePreset).catch(e=>this.notify(e.message,'error'));
-    void this.refreshAndRender();
   }
   ngOnDestroy() {
-    this.destroyed=true;this.cancelProfileWindowClick();clearTimeout(this.startTimer);clearTimeout(this.refreshTimer);clearTimeout(this.hideTimer);clearInterval(this.syncTimer);
+    this.destroyed=true;this.cancelProfileWindowClick();clearTimeout(this.startTimer);clearTimeout(this.refreshTimer);clearTimeout(this.hideTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);
     for(const s of this.subscriptions||[])try{s.unsubscribe();}catch{}
     for(const s of this.splitFocusSubscriptions?.values()||[])try{s.unsubscribe();}catch{}
+    for(const s of this.connectionHealthSubscriptions?.values()||[])try{s.unsubscribe();}catch{}
+    this.connectionHealthSubscriptions?.clear();this.closeDisconnectAlert?.();
     this.releaseSettingsController?.();this.removeCredentialGuard?.();this.hostThemeSync?.destroy();this.closeContextMenu();
-    if(typeof document!=='undefined'){document.removeEventListener('mousemove',this.resizeMoveHandler);document.removeEventListener('mouseup',this.resizeEndHandler);this.getRoot()?.remove();document.getElementById(STYLE_ID)?.remove();document.body.classList.remove('tsm2-pinned','tsm2-resizing');document.body.style.removeProperty('--tsm2-width');}
+    if(typeof document!=='undefined'){document.removeEventListener('mousemove',this.resizeMoveHandler);document.removeEventListener('mouseup',this.resizeEndHandler);this.getRoot()?.remove();document.getElementById(STYLE_ID)?.remove();document.body.classList.remove('tsm2-pinned','tsm2-floating','tsm2-resizing');document.body.style.removeProperty('--tsm2-width');}
   }
   trackSubscription(value) {if(value)(this.subscriptions||(this.subscriptions=[])).push(value);return value;}
+  sessionForTab(tab) {
+    if(tab?.profile?.type==='ssh'&&tab&&'session' in tab)return tab.session||null;
+    return tab?.session||tab?.sshSession||null;
+  }
+  connectionStatusForTab(tab) {if(this.windowConnectionBusy?.has(tab))return 'connecting';const session=this.sessionForTab(tab);return session?.open===true?'connected':'disconnected';}
+  reconnectMethodForTab(tab) {
+    if (typeof tab?.reconnect === 'function') return () => tab.reconnect();
+    const session = this.sessionForTab(tab);
+    if (typeof session?.reconnect === 'function') return () => session.reconnect();
+    if (typeof session?.connect === 'function') return () => session.connect();
+    return null;
+  }
+  async waitForSessionOpen(tab, timeout=5000) {
+    if(!tab||!('session' in tab)&&!('sshSession' in tab))return true;
+    const initial=this.sessionForTab(tab);if(initial&&typeof initial.open!=='boolean'||!initial&&tab.profile?.type!=='ssh')return true;
+    const end=Date.now()+timeout;
+    while(!this.destroyed&&Date.now()<end){if(this.sessionForTab(tab)?.open===true)return true;await new Promise(resolve=>setTimeout(resolve,100));}
+    return !this.destroyed&&this.sessionForTab(tab)?.open===true;
+  }
+  syncConnectionHealthSubscriptions() {
+    if(!this.connectionHealthSubscriptions)this.connectionHealthSubscriptions=new Map();
+    const openTabs=new Set(this.getOpenTabs().map(item=>item.tab));
+    for(const [tab,subscription] of this.connectionHealthSubscriptions)if(!openTabs.has(tab)){try{subscription.unsubscribe();}catch{}this.connectionHealthSubscriptions.delete(tab);this.connectionHealthStates.delete(tab);}
+    for(const tab of openTabs){if(tab.profile?.type!=='ssh')continue;const session=this.sessionForTab(tab),existing=this.connectionHealthSubscriptions.get(tab);if(existing&&existing.session===session)continue;if(existing)try{existing.unsubscribe();}catch{}const subscriptions=[],notify=()=>this.handleConnectionHealthEvent(tab);if(tab.sessionChanged$?.subscribe)subscriptions.push(tab.sessionChanged$.subscribe(notify));for(const eventName of ['willDestroy$','destroyed$','closed$','error$'])if(session?.[eventName]?.subscribe)subscriptions.push(session[eventName].subscribe(notify));this.connectionHealthSubscriptions.set(tab,{session,unsubscribe:()=>subscriptions.forEach(s=>{try{s.unsubscribe();}catch{}})});}
+  }
+  handleConnectionHealthEvent(tab) {if(this.destroyed)return;clearTimeout(this.connectionHealthEventTimer);this.connectionHealthEventTimer=setTimeout(()=>{this.connectionHealthEventTimer=null;if(!this.destroyed)this.refreshConnections(false);},0);}
+  checkConnectionHealth() {if(this.destroyed||!this.started)return;this.refreshConnections(false);}
+  updateConnectionHealth(map) {
+    const next=new Map(),disconnected=[];
+    for(const items of map.values())for(const item of items){if(item.tab.profile?.type!=='ssh')continue;const state=this.connectionStatusForTab(item.tab);next.set(item.tab,state);if(this.connectionHealthReady&&this.disconnectAlerts&&this.connectionHealthStates.get(item.tab)==='connected'&&state==='disconnected')disconnected.push(item.tab);}
+    this.connectionHealthStates=next;this.syncConnectionHealthSubscriptions();
+    if(!this.connectionHealthReady){this.connectionHealthReady=true;return;}
+    if(disconnected.length&&this.disconnectAlerts)this.showDisconnectAlert(disconnected);else if(this.disconnectAlertOverlay)this.renderDisconnectAlert();
+  }
+  showDisconnectAlert() {
+    if(!this.disconnectAlerts||this.destroyed)return;
+    if(this.disconnectAlertOverlay){this.renderDisconnectAlert();return;}
+    const ref=this.createOverlay(this.t('会话连接状态'));ref.dialog.classList.add('tsm2-connection-alert-dialog');const body=this._el('div','tsm2-dialog-body tsm2-connection-alert-body'),footer=this._el('div','tsm2-dialog-footer');const state={...ref,body,footer};ref.dialog.append(body,footer);footer.append(this.createButton(this.t('关闭'),this.t('关闭'),()=>ref.overlay.remove(),'tsm2-secondary'));this.disconnectAlertOverlay=state;ref.closed.then(()=>{if(this.disconnectAlertOverlay===state)this.disconnectAlertOverlay=null;});this.renderDisconnectAlert();
+  }
+  renderDisconnectAlert() {
+    const alert=this.disconnectAlertOverlay;if(!alert||!alert.overlay.isConnected)return;const rows=this.getOpenTabs().filter(item=>item.tab.profile?.type==='ssh');alert.body.replaceChildren();if(!rows.length){alert.body.append(this._el('p','tsm2-help',this.t('当前没有打开的 SSH 会话。')));return;}
+    rows.sort((a,b)=>this.tabNavigationNumber(a.tab)-this.tabNavigationNumber(b.tab)||this.profileName(a.tab.profile).localeCompare(this.profileName(b.tab.profile)));
+    for(const item of rows){const tab=item.tab,state=this.connectionStatusForTab(tab),row=this._el('div','tsm2-connection-alert-row');row.dataset.state=state;const name=this._el('span','tsm2-connection-alert-name',this.t('窗口 ')+this.tabNavigationNumber(tab)+' · '+this.tabNavigationTitle(item));const status=this._el('span','tsm2-connection-alert-status',this.t(state==='connected'?'已连接':state==='connecting'?'连接中':'已断开'));const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-primary tsm2-connection-alert-reconnect');reconnect.disabled=!this.reconnectMethodForTab(tab)||!!this.windowConnectionBusy?.has(tab);row.append(name,status,reconnect);const failure=this.reconnectErrors?.get(tab);if(failure&&state==='disconnected')row.append(this._el('small','tsm2-connection-alert-error',this.t('操作失败：')+failure));alert.body.append(row);}
+  }
+  closeDisconnectAlert() {const alert=this.disconnectAlertOverlay;if(alert?.overlay?.isConnected)alert.overlay.remove();this.disconnectAlertOverlay=null;}
   log(message,error) {if(typeof console!=='undefined'&&error)console.warn('[Session Suite]',message,error);}
   notify(message,kind='info') {this.statusMessage=String(message);this.statusKind=kind;const node=this.getRoot()?.querySelector('.tsm2-status');if(node){node.textContent=message;node.hidden=!message;node.dataset.kind=kind;}}
   runInZone(action) {return this.zone&&this.zone.run?this.zone.run(action):action();}
@@ -904,6 +1079,7 @@ class SessionManagerService {
   getStateStore() {return this.config?.store?.sessionManager||null;}
   loadUIState() {
     const state=this.getStateStore()||{};this.sidebarWidth=this.clampWidth(state.sidebarWidth);this.sidebarFontSize=Math.max(11,Math.min(22,Number(state.sidebarFontSize)||13));this.isVisible=state.sidebarVisible!==false;this.dockMode=state.dockMode==='autohide'?'autohide':'pinned';
+    this.doubleClickDelay=[250,350,500].includes(Number(state.doubleClickDelay))?Number(state.doubleClickDelay):500;this.disconnectAlerts=state.disconnectAlerts===true;
     this.themePreset=Object.hasOwn(this.getThemePalettes(),state.themePreset)?state.themePreset:'nocturneGlass';this.collapsedFolders=new Set(state.collapsedList||[]);
   }
   async saveUIState() {
@@ -917,8 +1093,8 @@ class SessionManagerService {
   }
   refreshIfConfigChanged() {const next=this.getConfigSignature();if(next!==this.configSignature){this.configSignature=next;this.scheduleRefresh();}}
   async refreshAndRender() {if(this.destroyed)return;const ticket=(this.refreshGeneration||0)+1;this.refreshGeneration=ticket;const [profiles,groups]=await Promise.all([this.loadProfiles(),this.loadGroups()]);if(this.destroyed||this.refreshGeneration!==ticket)return;this.profiles=profiles;this.groups=groups;this.treeModel=null;this.refreshConnections(false);this.configSignature=this.getConfigSignature();this.runInZone(()=>this.render());}
-  async loadProfiles() {let list;try{list=await this.profilesService?.getProfiles?.({includeBuiltin:false});}catch{}const fallback=this.config?.store?.profiles||[];return (Array.isArray(list)&&list.length?list:fallback).filter(p=>p&&p.name&&!p.isTemplate);}
-  async loadGroups() {let list;try{list=await this.profilesService?.getProfileGroups?.({includeNonUserGroup:false,includeProfiles:false});}catch{}const fallback=this.config?.store?.groups||[];return (Array.isArray(list)&&list.length?list:fallback).filter(g=>g&&g.id&&g.name);}
+  async loadProfiles() {let list;try{list=await this.profilesService?.getProfiles?.({includeBuiltin:false});this.profileReadError='';}catch(error){this.profileReadError=String(error?.message||error);this.log(this.t('ProfilesService 启动期读取失败，改用 config.yaml 回退'),error);}const fallback=this.config?.store?.profiles||[];return (Array.isArray(list)&&list.length?list:fallback).filter(p=>p&&p.name&&!p.isTemplate);}
+  async loadGroups() {let list;try{list=await this.profilesService?.getProfileGroups?.({includeNonUserGroup:false,includeProfiles:false});this.groupReadError='';}catch(error){this.groupReadError=String(error?.message||error);this.log(this.t('ProfileGroup 服务读取失败，改用 config.yaml 回退'),error);}const fallback=this.config?.store?.groups||[];return (Array.isArray(list)&&list.length?list:fallback).filter(g=>g&&g.id&&g.name);}
   makeId(prefix='session') {return prefix+':'+(typeof globalThis.crypto?.randomUUID==='function'?globalThis.crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));}
   clone(value) {return value==null?{}:JSON.parse(JSON.stringify(value));}
   validColor(value) {return /^#[0-9a-f]{6}$/i.test(String(value))?value:'#3b82f6';}
@@ -939,10 +1115,37 @@ class SessionManagerService {
     if(!password)return {ok:true,skipped:true};if(!this.hasNativePasswordStorage())return {ok:false,code:'PASSWORD_STORAGE_UNAVAILABLE'};
     if(!String(profile?.options?.user||'').trim())return {ok:false,code:'USERNAME_REQUIRED'};await this.passwordStorage.savePassword(profile,password);return {ok:true};
   }
-  async writeProfile(profile,isNew=false) {
-    const svc=this.profilesService;const op=isNew?svc?.newProfile:svc?.writeProfile;
-    if(op)await op.call(svc,profile);else {const list=this.liveProfiles();const index=list.findIndex(p=>p.id===profile.id);if(index<0)list.push(profile);else list[index]=profile;this.config.store.profiles=list;}
-    await this.saveFeatureState();
+  async writeProfile(profile,isNew=false,original=null) {
+    // Serialize writes to this profile only. A failed earlier save must not
+    // roll back an equal value that a later save has already committed.
+    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);this.profileWriteQueues||=new Map();
+    const run=async()=>{if(original)await this.checkEditConflict(draft,original);return this.commitProfileWrite(draft,isNew);};
+    const pending=(this.profileWriteQueues.get(key)||Promise.resolve()).then(run,run);this.profileWriteQueues.set(key,pending);
+    try{return await pending;}finally{if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
+  }
+  async commitProfileWrite(profile,isNew=false) {
+    const svc=this.profilesService,op=isNew?svc?.newProfile:svc?.writeProfile,previous=this.profileById(profile.id);
+    const previousIds=new Set(this.liveProfiles().map(item=>String(item.id))),rollback=!isNew&&previous?this.profileWriteRollback(previous,profile):null;
+    // Native writeProfile clears its target before assigning the draft. Never
+    // pass that same live object as both the target and source.
+    const draft=!isNew&&profile===previous?this.clone(profile):profile;
+    try {
+      if(op)await op.call(svc,draft);
+      else {const list=this.liveProfiles(),index=list.findIndex(item=>item.id===draft.id);if(isNew&&index>=0)throw Error('Cannot insert a profile with an existing ID');if(index<0)list.push(draft);else {for(const key of Object.keys(list[index]))delete list[index][key];Object.assign(list[index],draft);}this.config.store.profiles=list;}
+      await this.saveFeatureState();
+    } catch(error) {
+      if(isNew){this.config.store.profiles=this.liveProfiles().filter(item=>item!==draft&&!(draft.id&&!previousIds.has(String(draft.id))&&String(item.id)===String(draft.id)));this.profiles=this.liveProfiles();this.treeModel=null;}
+      else rollback?.();
+      throw error;
+    }
+  }
+  profileWriteRollback(original,draft) {
+    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+    const capture=(value,at=[])=>{if(!value||typeof value!=='object')return;references.set(JSON.stringify(at),value);for(const key of Object.keys(value))capture(value[key],at.concat(key));};capture(original);
+    const same=(left,right)=>this.fingerprint(left)===this.fingerprint(right),record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+    const restore=(value,at)=>{if(!value||typeof value!=='object')return value;const target=references.get(JSON.stringify(at))||(Array.isArray(value)?[]:{});for(const key of Object.keys(target))delete target[key];if(Array.isArray(target))target.length=value.length;for(const key of Object.keys(value))target[key]=restore(value[key],at.concat(key));return target;};
+    const merge=(current,old,next,at=[])=>{for(const key of new Set([...Object.keys(old),...Object.keys(next)])){const had=own(old,key),has=own(next,key),now=own(current,key);if(had===has&&same(old[key],next[key])){if(had&&now&&old[key]&&typeof old[key]==='object'&&same(current[key],next[key]))current[key]=restore(old[key],at.concat(key));continue;}if(now===has&&same(current[key],next[key])){if(had)current[key]=restore(old[key],at.concat(key));else delete current[key];}else if(had&&has&&now&&record(old[key])&&record(next[key])&&record(current[key]))merge(current[key],old[key],next[key],at.concat(key));}};
+    return ()=>{const current=this.profileById(id);if(current)merge(current,before,written);};
   }
   async cloneProfile(profile) {
     if(this.cloneInProgress)return;this.cloneInProgress=true;
@@ -973,15 +1176,27 @@ class SessionManagerService {
   }
   safeImportText(value,limit=4096) {return String(value??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').trim().slice(0,limit);}
   protocolToTabby(value) {const key=String(value||'ssh').toLowerCase().replace(/[ _-]/g,'');return ({ssh:'ssh',ssh1:'ssh',ssh2:'ssh',sshv1:'ssh',sshv2:'ssh',secureshell:'ssh',telnet:'telnet',local:'local',serial:'serial',com:'serial'})[key]||null;}
-  safeProfileForBackup(profile) {return {sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)};}
-  createBackupDocument() {return {format:'tabby-session-manager-backup',schemaVersion:2,createdAt:new Date().toISOString(),groups:(this.groups||[]).map(g=>({sourceId:String(g.id),name:g.name,parentSourceId:String(g.parentGroupId||g.parentId||'')})),profiles:(this.profiles||[]).map(p=>this.safeProfileForBackup(p))};}
+  timestampSettingsForBackup(raw) {
+    if(!raw||typeof raw!=='object')return undefined;
+    const format=Object.prototype.hasOwnProperty.call(raw,'timestampFormat')?raw.timestampFormat:undefined;
+    const timestampEnabled=Object.prototype.hasOwnProperty.call(raw,'timestampEnabled')?raw.timestampEnabled:undefined;
+    if(format!==undefined&&!['default','custom'].includes(format))return undefined;
+    if(timestampEnabled!==undefined&&typeof timestampEnabled!=='boolean')return undefined;
+    if(format===undefined&&timestampEnabled===undefined)return undefined;
+    const {DEFAULT_FORMAT,validateTimestampFormat}=require('./timestamp');
+    const custom=raw.timestampCustomFormat===undefined?DEFAULT_FORMAT:raw.timestampCustomFormat;
+    if(!validateTimestampFormat(custom).ok)return undefined;
+    return {timestampEnabled:timestampEnabled!==false,timestampFormat:format??'default',timestampCustomFormat:custom};
+  }
+  safeProfileForBackup(profile) {const backup={sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)},cfg=this.config.store.autoSessionLogger,timestamps=(cfg?.__timestampPending||cfg)?.profileTimestamps;if(profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(timestamps||{},String(profile.id)))backup.timestampEnabled=timestamps[String(profile.id)]===true;return backup;}
+  createBackupDocument() {const cfg=this.config.store.autoSessionLogger;return {format:'tabby-session-manager-backup',schemaVersion:2,createdAt:new Date().toISOString(),groups:(this.groups||[]).map(g=>({sourceId:String(g.id),name:g.name,parentSourceId:String(g.parentGroupId||g.parentId||'')})),profiles:(this.profiles||[]).map(p=>this.safeProfileForBackup(p)),timestampSettings:this.timestampSettingsForBackup(cfg?.__timestampPending||cfg)};}
   exportSafeBackup() {this.downloadTextFile('tabby-sessions.tsm-backup.json',JSON.stringify(this.createBackupDocument(),null,2));}
   normalizeImportRecord(input) {
     const r=input||{},o=r.options||{},type=this.protocolToTabby(r.type||r.protocol||'ssh'),name=this.safeImportText(r.name||r.sessionName||r.session_name||r.host||o.host,256),host=this.safeImportText(r.host||r.hostname||r.ip||r.address||o.host||o.target,512);
     const raw=r.port??o.port,port=raw==null||raw===''?(type==='ssh'?22:undefined):Number(raw);if(!type||!name||(['ssh','telnet'].includes(type)&&!host&&!r.allowEmptyHost)||port!==undefined&&(!Number.isInteger(port)||port<1||port>65535))return {error:this.t('名称为空或协议不受支持。')};
     return {profile:{name,type,host,port,username:this.safeImportText(r.username||r.user||o.user||o.username,256),groupPath:this.canonicalGroupPath(r.groupPath||r.folder||r.group||r.path),description:this.safeImportText(r.description||r.comment||r.remarks,2000),pendingHost:!host&&!!r.allowEmptyHost,color:this.validColor(r.color)}};
   }
-  profileIdentityKey(p) {const o=p.options||{};return [p.type||'ssh',p.name,o.host||o.target||p.host,o.port??p.port,o.user||o.username||p.username].map(v=>String(v??'').trim().toLowerCase()).join('\u001f');}
+  profileIdentityKey(p) {const o=p.options||{},text=value=>String(value??'').trim();return [text(p.type||'ssh').toLowerCase(),text(p.name).toLowerCase(),text(o.host||o.target||p.host).toLowerCase(),text(o.port??p.port),text(o.user||o.username||p.username)].join('\u001f');}
   buildImportPlan(records,sourceLabel,groupPaths=[]) {
     const plan={sourceLabel,groupPaths:[...new Set(groupPaths)],entries:[],conflicts:[],invalid:[]},keys=new Set((this.profiles||[]).map(p=>this.profileIdentityKey(p)));
     (records||[]).slice(0,5000).forEach((r,index)=>{const item=r?.parseError?{error:r.parseError}:this.normalizeImportRecord(r);if(item.error){plan.invalid.push({index:index+1,message:(r?.sourceFile?r.sourceFile+'：':'')+item.error});return;}const key=this.profileIdentityKey(item.profile),entry={index:index+1,profile:item.profile,conflict:keys.has(key),sourceFile:this.safeImportText(r.sourceFile,256)};keys.add(key);plan.entries.push(entry);if(entry.conflict)plan.conflicts.push(entry);});return plan;
@@ -990,19 +1205,47 @@ class SessionManagerService {
     const resolved=new Map();for(const source of paths){const full=this.canonicalGroupPath(source);let parent='',at='';for(const name of full.split('/').filter(Boolean)){at=at?at+'/'+name:name;let group=this.liveGroups().find(g=>g.name===name&&String(g.parentGroupId||g.parentId||'')===parent);if(!group){group={id:this.makeId('group'),name,parentGroupId:parent||undefined};added.push(group.id);if(this.profilesService?.newProfileGroup)await this.profilesService.newProfileGroup(group,{genId:false});else this.config.store.groups=[...this.liveGroups(),group];}parent=String(group.id);resolved.set(at,parent);}}return {resolved};
   }
   async applyImportPlan(plan,mode='skip') {
-    if(this.importInProgress)throw Error(this.t('已有导入正在进行。'));this.importInProgress=true;const added=[],created=[],outcomes=[],state=this.featureState();const favoriteBefore=[...(state.favoriteIds||[])],confirmBefore=[...(state.confirmProfileIds||[])];
+    if(this.importInProgress)throw Error(this.t('已有导入正在进行。'));this.importInProgress=true;const added=[],created=[],outcomes=[],timestampProfiles=[],state=this.featureState(),previousIds=new Set(this.liveProfiles().map(profile=>String(profile.id)));
+    const createdIds=()=>new Set(created.map(profile=>String(profile.id)).filter(id=>!previousIds.has(id)));
     try {
       const groupResult=plan.preparedGroups instanceof Map?{resolved:plan.preparedGroups}:plan.backupGroups?await this.ensureBackupGroups(plan.backupGroups,added):await this.ensureImportGroups((plan.groupPaths||[]).concat((plan.entries||[]).map(e=>e.profile.groupPath)),added);
       const resolved=groupResult.resolved||new Map(),keys=new Set(this.liveProfiles().map(p=>this.profileIdentityKey(p)));
       for(const entry of plan.entries||[]){const p=entry.profile,key=this.profileIdentityKey(p);if(mode==='skip'&&keys.has(key)){outcomes.push({index:entry.index,status:'skipped'});continue;}const profile={id:this.makeId(p.type+':import'),type:p.type,name:p.name,color:p.color,description:p.description,group:resolved.get(p.groupRef)||resolved.get(p.groupPath)||undefined,options:p.backupOptions?this.clone(p.backupOptions):{host:p.host,port:p.port,user:p.username}};
         if(p.pendingHost)profile.description='【待补充主机】'+(profile.description||'');
         if(keys.has(key)){profile.name+='（导入副本）';profile.sessionManagerGeneratedName={kind:'import',baseName:p.name,savedName:profile.name};}
-        created.push(profile.id);if(this.profilesService?.newProfile)await this.profilesService.newProfile(profile);else this.config.store.profiles=[...this.liveProfiles(),profile];
+        // Keep the object before invoking the host: newProfile normally rewrites
+        // its ID, and can throw after it has already inserted that object.
+        created.push(profile);if(this.profilesService?.newProfile)await this.profilesService.newProfile(profile);else this.config.store.profiles=[...this.liveProfiles(),profile];
+        if(profile.type==='ssh'&&typeof p.timestampEnabled==='boolean')timestampProfiles.push({id:String(profile.id),enabled:p.timestampEnabled});
         if(p.favorite)state.favoriteIds=[...(state.favoriteIds||[]),profile.id];if(p.confirmBeforeConnect)state.confirmProfileIds=[...(state.confirmProfileIds||[]),profile.id];keys.add(key);outcomes.push({index:entry.index,status:'success'});
       }
-      try{await this.saveFeatureState();}catch(e){e.tsmPersistenceFailure=true;throw e;}
-      await this.refreshAndRender();return {imported:created.length,outcomes,resolved};
-    }catch(e){this.config.store.profiles=this.liveProfiles().filter(p=>!created.includes(p.id));const used=new Set(this.liveProfiles().map(p=>String(p.group||'')));this.config.store.groups=this.liveGroups().filter(g=>!added.includes(g.id)||used.has(String(g.id)));state.favoriteIds=(state.favoriteIds||[]).filter(id=>!created.includes(id));state.confirmProfileIds=(state.confirmProfileIds||[]).filter(id=>!created.includes(id));try{await this.saveFeatureState();}catch{}throw e;}finally{this.importInProgress=false;}
+      try{
+        if(plan.timestampSettings||timestampProfiles.length){
+          const {saveTimestampSettings}=require('./timestamp-config'),{DEFAULT_FORMAT}=require('./timestamp');
+          await saveTimestampSettings(this.config,previous=>{
+            const patch={},ids=createdIds(),existing=this.liveProfiles().filter(profile=>!ids.has(String(profile.id)));
+            const active=existing.some(profile=>profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(previous.profileTimestamps||{},String(profile.id))&&previous.profileTimestamps[String(profile.id)]===true);
+            const custom=previous.timestampFormat==='custom'||typeof previous.timestampCustomFormat==='string'&&previous.timestampCustomFormat!==DEFAULT_FORMAT;
+            const settings=this.timestampSettingsForBackup(plan.timestampSettings);
+            if(settings&&!active&&!custom&&previous.timestampEnabled!==false)Object.assign(patch,settings);
+            if(timestampProfiles.length){patch.profileTimestamps={...previous.profileTimestamps};for(const entry of timestampProfiles)if(this.profileById(entry.id)?.type==='ssh')patch.profileTimestamps[entry.id]=entry.enabled;}
+            return patch;
+          });
+        }else await this.saveFeatureState();
+      }catch(e){e.tsmPersistenceFailure=true;throw e;}
+      // Rendering is outside the persistence transaction: a UI refresh failure
+      // must not roll back a successfully saved import or its timestamp mapping.
+      try{await this.refreshAndRender();}catch(error){this.log('Could not refresh the imported profiles',error);}return {imported:created.length,outcomes,resolved};
+    }catch(e){
+      const ids=createdIds();this.config.store.profiles=this.liveProfiles().filter(profile=>!created.includes(profile)&&!ids.has(String(profile.id)));
+      const groups=this.liveGroups(),addedIds=new Set(added.map(String)),byId=new Map(groups.map(group=>[String(group.id),group])),used=new Set(this.liveProfiles().map(profile=>String(profile.group||'')));
+      for(const group of groups)if(!addedIds.has(String(group.id)))used.add(String(group.parentGroupId||group.parentId||''));
+      for(const start of [...used]){let at=start;const seen=new Set();while(at&&!seen.has(at)){seen.add(at);used.add(at);const group=byId.get(at);at=String(group?.parentGroupId||group?.parentId||'');}}
+      this.config.store.groups=groups.filter(group=>!addedIds.has(String(group.id))||used.has(String(group.id)));
+      state.favoriteIds=(state.favoriteIds||[]).filter(id=>!ids.has(String(id)));state.confirmProfileIds=(state.confirmProfileIds||[]).filter(id=>!ids.has(String(id)));
+      this.profiles=this.liveProfiles();this.groups=this.liveGroups();this.treeModel=null;
+      try{await this.saveFeatureState();}catch{}throw e;
+    }finally{this.importInProgress=false;}
   }
   async restoreBackupFromFile() {const files=await this.chooseLocalFiles({accept:'.json'});if(files.length)this.showImportPreview(this.buildBackupImportPlan(JSON.parse(await this.readLocalText(files[0]))));}
   detectCsvDelimiter(text) {const counts=new Map([[',',0],[';',0],['\t',0]]);let quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"')i++;else quoted=!quoted;}else if(!quoted){if(c==='\r'||c==='\n')break;if(counts.has(c))counts.set(c,counts.get(c)+1);}}return [...counts].sort((a,b)=>b[1]-a[1])[0][0];}
@@ -1032,7 +1275,7 @@ class SessionManagerService {
 
   _el(tag,cls,text) {const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;}
   mountRoot() {if(!this.getRoot()){const root=this._el('section');root.id=ROOT_ID;document.body.append(root);}this.updateLayout();}
-  updateLayout() {const root=this.getRoot();if(!root)return;const pinned=this.isVisible&&this.dockMode==='pinned';document.body.classList.toggle('tsm2-pinned',pinned);document.body.style.setProperty('--tsm2-width',this.sidebarWidth+'px');root.style.width=this.sidebarWidth+'px';root.style.setProperty('--tsm2-font-size',(this.sidebarFontSize||13)+'px');root.style.setProperty('--tsm2-row-height',Math.max(30,Math.ceil((this.sidebarFontSize||13)*2.3))+'px');root.style.setProperty('--tsm2-window-height',Math.max(92,Math.ceil((this.sidebarFontSize||13)*7.1))+'px');root.hidden=!this.isVisible;root.dataset.dock=this.dockMode;root.dataset.open=String(pinned||!!this.isDrawerOpen);}
+  updateLayout() {const root=this.getRoot();if(!root)return;const pinned=this.isVisible&&this.dockMode==='pinned',floating=this.isVisible&&this.dockMode==='autohide',open=floating&&!!this.isDrawerOpen;document.body.classList.toggle('tsm2-pinned',pinned);document.body.classList.toggle('tsm2-floating',floating);document.body.style.setProperty('--tsm2-width',this.sidebarWidth+'px');root.style.width=this.dockMode==='autohide'?(open?'calc(var(--tsm2-width) + 46px)':'46px'):this.sidebarWidth+'px';root.style.setProperty('--tsm2-panel-width',this.sidebarWidth+'px');root.style.setProperty('--tsm2-font-size',(this.sidebarFontSize||13)+'px');root.style.setProperty('--tsm2-row-height',Math.max(30,Math.ceil((this.sidebarFontSize||13)*2.3))+'px');root.style.setProperty('--tsm2-window-height',Math.max(92,Math.ceil((this.sidebarFontSize||13)*7.1))+'px');root.hidden=!this.isVisible;root.dataset.dock=this.dockMode;root.dataset.open=String(pinned||!!this.isDrawerOpen);}
   injectStyles() {let node=document.getElementById(STYLE_ID);if(!node){node=this._el('style');node.id=STYLE_ID;document.head.append(node);}node.textContent=SESSION_STYLES;}
   createButton(label,title,action,cls) {const b=document.createElement('button');b.type='button';b.className=cls||'tsm2-icon';b.textContent=label;if(title){b.title=title;b.setAttribute('aria-label',title);}b.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();if(b.disabled)return;this.cancelProfileWindowClick?.();b.disabled=true;try{await action(e);}catch(error){this.log(this.t('执行操作失败'),error);this.notify(this.t('操作失败：')+this.t(error.message),'error');}finally{b.disabled=false;}});return b;}
   createSvgButton(paths,title,action) {const b=this.createButton('',title,action),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');for(const d of paths){const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);}b.append(svg);return b;}
@@ -1041,8 +1284,9 @@ class SessionManagerService {
     header.append(this.createSvgButton(['M8 3h8v6l3 5H5l3-5z M12 14v7'],this.t(this.dockMode==='pinned'?'固定':'浮动'),()=>this.toggleDockMode()),this.createSvgButton(['M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6'],this.t('数据管理'),()=>this.showDataManagementDialog()),this.createButton('+',this.t('新建'),e=>this.showMenu(e.clientX,e.clientY,[{label:this.t('新建会话'),action:()=>this.createNativeProfile('')},{label:this.t('新建独立目录'),action:()=>this.showGroupDialog(null)}])),this.createButton('⋯',this.t('设置'),e=>this.showMenu(e.clientX,e.clientY,[{label:this.t('端口转发检查'),action:()=>this.showForwardCheckDialog()},{label:this.t('批量管理会话'),action:()=>this.showBulkManager()},{label:this.t('查看最近导入报告'),action:()=>this.showImportReport(this.lastImportReport)},{label:this.t('清空最近连接'),action:()=>this.clearRecentConnections()},{label:this.t('风格主题'),action:()=>this.showAppearanceDialog()},{label:this.t('刷新会话列表'),action:()=>this.refreshAndRender()},{label:this.t('隐藏会话管理器'),action:()=>this.toggleVisibility()}])));
     panel.append(header);const wrap=this._el('div','tsm2-search-wrap'),search=this.input('search',this.searchQuery);search.className='tsm2-search';search.placeholder=this.t('搜索名称、主机或用户名');search.addEventListener('compositionstart',()=>this.isSearchComposing=true);search.addEventListener('compositionend',()=>{this.isSearchComposing=false;this.searchQuery=search.value;this.refreshSearchTree();});search.addEventListener('input',()=>{this.searchQuery=search.value;if(!this.isSearchComposing)this.scheduleSearchTreeRefresh();});wrap.append(search);panel.append(wrap);this.renderFeatureBar(panel);
     const tree=this._el('div','tsm2-tree');panel.append(tree);this.renderTree(tree,this.buildTree());tree.scrollTop=y;const status=this._el('div','tsm2-status',this.statusMessage||'');status.hidden=!this.statusMessage;status.dataset.kind=this.statusKind||'info';panel.append(status);this.renderCurrentLogPanel(panel);const resize=this._el('div','tsm2-resize');resize.addEventListener('mousedown',e=>this.startResize(e));panel.append(resize);root.append(panel);
-    panel.addEventListener('mouseenter',()=>clearTimeout(this.hideTimer));panel.addEventListener('mouseleave',()=>{if(this.dockMode==='autohide')this.hideTimer=setTimeout(()=>this.closeDrawer(),240);});if(this.dockMode==='autohide')root.append(this.createButton('›',this.t('会话管理器'),()=>this.openDrawer(),'tsm2-show'));this.updateLayout();this.applyAppearance();
+    panel.addEventListener('mouseenter',()=>clearTimeout(this.hideTimer));panel.addEventListener('mouseleave',()=>{if(this.dockMode==='autohide')this.hideTimer=setTimeout(()=>this.closeDrawer(),180);});if(this.dockMode==='autohide')root.append(this.renderFloatingRail());this.updateLayout();this.applyAppearance();
   }
+  renderFloatingRail() {const rail=this._el('div','tsm2-rail');const open=this.createSvgButton(['M12 3 3 8l9 5 9-5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5'],this.t('打开会话管理器'),()=>this.openDrawer());open.className='tsm2-rail-button tsm2-rail-open';rail.append(open);const views=[['all','全部',['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z']],['favorites','收藏',['m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z']],['recent','最近',['M3 11a9 9 0 1 1 2.6 7.4 M3 4v7h7 M12 7v5l3 2']],['opened','已开窗口',['M8 7V3h13v13h-4 M3 8h13v13H3z']]];for(const [value,label,paths] of views){const b=this.createSvgButton(paths,label,()=>{this.setViewMode(value);this.openDrawer();});b.className='tsm2-rail-button'+((this.viewMode||'all')===value?' selected':'');b.dataset.view=value;b.setAttribute('aria-pressed',String((this.viewMode||'all')===value));rail.append(b);}rail.addEventListener('mouseenter',()=>{clearTimeout(this.hideTimer);this.openDrawer();});return rail;}
   scheduleSearchTreeRefresh() {if(this.searchRefreshFrame)return;const run=()=>{this.searchRefreshFrame=null;this.refreshSearchTree();};this.searchRefreshFrame=typeof requestAnimationFrame==='function'?requestAnimationFrame(run):setTimeout(run,0);}
   refreshSearchTree() {const node=this.getRoot()?.querySelector('.tsm2-tree');if(node){const y=node.scrollTop;this.renderTree(node,this.buildTree());node.scrollTop=y;}const panel=this.getRoot()?.querySelector('.tsm2-current-log');if(panel)this.fillCurrentLogPanel(panel);}
   refreshTreeContent(container) {this.renderTree(container||this.getRoot()?.querySelector('.tsm2-tree'),this.buildTree());}
@@ -1067,7 +1311,7 @@ class SessionManagerService {
   renderVirtualTree(container,rows) {if(rows.length<250){rows.forEach(r=>this.appendTreeRow(container,r));return;}const offsets=[0];rows.forEach(r=>offsets.push(offsets.at(-1)+(r.kind==='window'?Math.max(92,Math.ceil((this.sidebarFontSize||13)*7.1)):Math.max(30,Math.ceil((this.sidebarFontSize||13)*2.3)))));const frame=this._el('div');frame.style.cssText='position:relative;height:'+offsets.at(-1)+'px';container.append(frame);const paint=()=>{const top=Math.max(0,container.scrollTop-240),bottom=container.scrollTop+(container.clientHeight||600)+240;frame.replaceChildren();let start=0;while(start<rows.length&&offsets[start+1]<top)start++;for(let i=start;i<rows.length&&offsets[i]<bottom;i++){const slot=this._el('div');slot.style.cssText='position:absolute;left:0;right:0;top:'+offsets[i]+'px;height:'+(offsets[i+1]-offsets[i])+'px';this.appendTreeRow(slot,rows[i]);frame.append(slot);}};container.onscroll=paint;paint();}
   renderProfile(container,p,depth=0) {const row=this._el('div','tsm2-profile'+(String(p.id)===this.activeProfileId?' active':''));row.dataset.profileId=String(p.id);row.style.paddingLeft=(8+depth*13)+'px';if(this.connectionMap?.get(String(p.id))?.length)row.append(this.createButton(this.expandedWindowProfiles?.has(String(p.id))?'▾':'▸',this.t('展开或收起已打开窗口'),()=>this.toggleProfileWindowRows(p,row)));const dot=this._el('span','tsm2-dot');dot.style.backgroundColor=this.validColor(p.color);row.append(dot,this._el('span','tsm2-profile-name',(this.isFavorite(p.id)?'★ ':'')+(this.productionRequired(p)?'◆ ':'')+this.profileName(p)),this._el('small','tsm2-connection-badge',this.connectionLabel(p)),this._el('small','tsm2-type',String(p.type).toUpperCase()),this.createButton('⋮',this.t('会话操作'),e=>this.showProfileMenu(e.clientX,e.clientY,p)));row.addEventListener('click',e=>{if(e.detail>1||e.target.closest('button'))return;this.activeProfileId=String(p.id);this.scheduleProfileWindowClick(p);});row.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;e.preventDefault();this.cancelProfileWindowClick();this.activeProfileId=String(p.id);void this.openProfile(p).catch(error=>this.notify(error.message,'error'));});row.addEventListener('contextmenu',e=>{e.preventDefault();this.cancelProfileWindowClick();this.showProfileMenu(e.clientX,e.clientY,p);});container.append(row);}
   renderProfileDetails(parent) {const box=this._el('div','tsm2-details'),current=this.currentLoggingTab(),p=current?.profile||this.profiles.find(p=>String(p.id)===this.activeProfileId);if(!p){box.textContent=this.t('未选择会话');parent.append(box);return;}const o=this.effectiveConnectionOptions(p),table=this._el('div','tsm2-details-table');for(const [key,value]of [[this.t('名称'),this.profileName(p)+(current?this.t(' · 窗口 ')+this.windowNumber(current):'')],[this.t('连接地址'),(o.user?o.user+'@':'')+(o.host||o.target||o.device||'—')+(o.port?':'+o.port:'')],[this.t('协议'),p.type.toUpperCase()],[this.t('分组'),this.displayGroup(p.group)||this.t('未分组')],[this.t('认证'),o.auth||this.t('默认')]]){const row=this._el('div','tsm2-details-row');row.append(this._el('span','tsm2-details-key',key),this._el('span','tsm2-details-value',value));table.append(row);}box.append(table);parent.append(box);}
-  createOverlay(title) {const overlay=this._el('div','tsm2-overlay'),dialog=this._el('section','tsm2-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',title);dialog.append(this._el('div','tsm2-dialog-header',title));overlay.append(dialog);this.applyThemeToSurface(overlay);document.body.append(overlay);let done;const closed=new Promise(r=>done=r),observer=new MutationObserver(()=>{if(!overlay.isConnected){observer.disconnect();done();}});observer.observe(document.body,{childList:true});overlay.addEventListener('mousedown',e=>{if(e.target===overlay)overlay.remove();});return {overlay,dialog,closed};}
+  createOverlay(title) {const previousFocus=document.activeElement,overlay=this._el('div','tsm2-overlay'),dialog=this._el('section','tsm2-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',title);dialog.tabIndex=-1;dialog.append(this._el('div','tsm2-dialog-header',title));overlay.append(dialog);this.applyThemeToSurface(overlay);document.body.append(overlay);const focusable=()=>[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])')].filter(node=>!node.hidden&&node.offsetParent!==null);overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();overlay.remove();return;}if(event.key!=='Tab')return;const nodes=focusable();if(!nodes.length){event.preventDefault();dialog.focus();return;}const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}});let done;const closed=new Promise(r=>done=r),observer=new MutationObserver(()=>{if(!overlay.isConnected){observer.disconnect();if(previousFocus?.isConnected&&typeof previousFocus.focus==='function')setTimeout(()=>previousFocus.focus(),0);done();}});observer.observe(document.body,{childList:true});overlay.addEventListener('mousedown',e=>{if(e.target===overlay)overlay.remove();});setTimeout(()=>{if(!overlay.isConnected)return;(focusable()[0]||dialog).focus();},0);return {overlay,dialog,closed};}
   addField(parent,label,control) {const box=this._el('label','tsm2-field');box.append(this._el('span',null,label),control);parent.append(box);return control;}
   input(type,value='') {const node=document.createElement('input');node.type=type;node.value=value??'';return node;}
   select(choices,value) {const e=document.createElement('select');for(const c of choices){const option=document.createElement('option');option.value=c.value;option.textContent=c.label;e.append(option);}e.value=value??'';return e;}
@@ -1076,11 +1320,49 @@ class SessionManagerService {
   prompt(title,label,value='') {return new Promise(resolve=>{const ref=this._dialog(title),input=this.addField(ref.body,label,this.input('text',value));ref.closed.then(()=>resolve(null));ref.footer.prepend(this.createButton(this.t('保存'),this.t('保存'),()=>{resolve(input.value);ref.overlay.remove();},'tsm2-primary'));setTimeout(()=>input.focus(),0);});}
   confirm(title,message,label) {return new Promise(resolve=>{const ref=this._dialog(title);ref.body.append(this._el('p',null,message));ref.closed.then(()=>resolve(false));ref.footer.prepend(this.createButton(label||this.t('确认'),label||this.t('确认'),()=>{resolve(true);ref.overlay.remove();},'tsm2-danger'));});}
   closeContextMenu() {for(const t of this.currentMenu?.timers||[])clearTimeout(t);for(const e of this.currentMenu?.elements||[])e.remove();if(this.currentMenu?.removeListener)document.removeEventListener('mousedown',this.currentMenu.removeListener,true);this.currentMenu=null;}
-  createContextMenu(x,y) {const e=this._el('div','tsm2-menu');this.applyThemeToSurface(e);document.body.append(e);e.style.left=Math.max(4,Math.min(x,window.innerWidth-260))+'px';e.style.top=Math.max(4,Math.min(y,window.innerHeight-120))+'px';return e;}
-  appendContextMenuItems(menu,items) {const ctx=this.currentMenu;for(const item of items){const b=this.createButton(item.label,item.label,()=>{if(item.children)return this.showSubmenu(menu,b,item.children,true);this.closeContextMenu();return item.action?.();},item.danger?'tsm2-menu-item danger':'tsm2-menu-item');b.disabled=!!item.disabled;menu.append(b);let delay,leave,inside=false;const clear=()=>{for(const c of [...ctx.elements])if(c._parentMenu===menu){c.remove();ctx.elements.splice(ctx.elements.indexOf(c),1);}};b.addEventListener('mouseenter',()=>{inside=true;b._pointerInside=true;menu._submenuOwner=b;clearTimeout(leave);clear();if(item.children){delay=setTimeout(()=>{if(inside&&this.currentMenu===ctx)void this.showSubmenu(menu,b,item.children);},160);ctx.timers.add(delay);}});b.addEventListener('mouseleave',()=>{inside=false;b._pointerInside=false;b._request=null;clearTimeout(delay);leave=setTimeout(()=>{if(!b._childInside)clear();},180);ctx.timers.add(leave);});}const r=menu.getBoundingClientRect();if(r.right>window.innerWidth)menu.style.left=Math.max(4,window.innerWidth-r.width-4)+'px';if(r.bottom>window.innerHeight)menu.style.top=Math.max(4,window.innerHeight-r.height-4)+'px';}
-  showMenu(x,y,items) {this.closeContextMenu();const ctx={elements:[],timers:new Set()};this.currentMenu=ctx;const menu=this.createContextMenu(x,y);ctx.elements.push(menu);this.appendContextMenuItems(menu,items);ctx.removeListener=e=>{if(!ctx.elements.some(n=>n.contains(e.target)))this.closeContextMenu();};document.addEventListener('mousedown',ctx.removeListener,true);return menu;}
-  async showSubmenu(parent,b,children,force=false) {if(force)parent._submenuOwner=b;const ctx=this.currentMenu;if(!ctx)return;const token={};b._request=token;const items=typeof children==='function'?await children():children;if(this.currentMenu!==ctx||b._request!==token||!b.isConnected||parent._submenuOwner!==b||!force&&!b._pointerInside)return;for(const old of [...ctx.elements])if(old._parentMenu===parent){old.remove();ctx.elements.splice(ctx.elements.indexOf(old),1);}const r=b.getBoundingClientRect(),menu=this.createContextMenu(r.right+3,r.top);menu._parentMenu=parent;ctx.elements.push(menu);menu.addEventListener('mouseenter',()=>b._childInside=true);menu.addEventListener('mouseleave',()=>{b._childInside=false;const t=setTimeout(()=>{if(!b._childInside&&!b._pointerInside)menu.remove();},180);ctx.timers.add(t);});this.appendContextMenuItems(menu,items);const bounds=menu.getBoundingClientRect();if(bounds.right>window.innerWidth)menu.style.left=Math.max(4,r.left-bounds.width-3)+'px';return menu;}
-  showProfileMenu(x,y,p) {return this.showMenu(x,y,[{label:this.t('连接'),action:()=>this.openProfile(p)},{label:this.t('编辑会话'),action:()=>this.editProfile(p)},{label:this.t(this.isFavorite(p.id)?'取消收藏':'收藏并置顶'),action:()=>this.toggleFavorite(p)},{label:this.t('切换到已打开窗口'),action:()=>this.showOpenWindows(p)},{label:this.t(this.productionRequired(p)?'关闭生产连接确认':'开启生产连接确认'),action:()=>this.toggleProduction(p)},{label:this.t('端口配置'),children:()=>this.getPortConfigMenuItems(p)},{label:this.t('会话日志'),children:()=>this.getProfileLogMenuItems(p)},{label:this.t('移动会话'),action:()=>this.showMoveProfileDialog(p)},{label:this.t('复制会话'),action:()=>this.cloneProfile(p)},this.viewMode==='recent'?{label:this.t('移除最近记录'),action:()=>this.removeRecentConnection(p.id)}:{label:this.t('删除会话'),danger:true,action:()=>this.deleteProfile(p)}]);}
+  createContextMenu(x,y) {const e=this._el('div','tsm2-menu');e.setAttribute('role','menu');this.applyThemeToSurface(e);document.body.append(e);e.style.left=Math.max(4,Math.min(x,window.innerWidth-260))+'px';e.style.top=Math.max(4,Math.min(y,window.innerHeight-120))+'px';return e;}
+  appendContextMenuItems(menu,items) {
+    const ctx=this.currentMenu;
+    for(const item of items){
+      const b=this.createButton(item.label,item.label,()=>{if(item.children)return b._openSubmenu();this.closeContextMenu();return item.action?.();},item.danger?'tsm2-menu-item danger':'tsm2-menu-item');
+      b.setAttribute('role','menuitem');b.tabIndex=-1;b._openSubmenu=async()=>{b._submenuWanted=true;const child=await this.showSubmenu(menu,b,item.children,true);const first=child&&[...child.children].find(node=>node.getAttribute?.('role')==='menuitem'&&!node.disabled);first?.focus();return child;};
+      b.disabled=!!item.disabled;
+      if(item.children){b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');}
+      menu.append(b);
+      let leave;
+      const clear=()=>{for(const c of [...ctx.elements])if(c._parentMenu===menu){if(c._anchor){c._anchor._request=null;c._anchor._childMenu=null;}c._anchor?.setAttribute('aria-expanded','false');c.remove();ctx.elements.splice(ctx.elements.indexOf(c),1);}};
+      b.addEventListener('mouseenter',()=>{
+        b._pointerInside=true;b._submenuWanted=!!item.children;menu._submenuOwner=b;clearTimeout(leave);clear();
+        if(item.children)void this.showSubmenu(menu,b,item.children);
+      });
+      b.addEventListener('mouseleave',()=>{
+        b._pointerInside=false;
+        if(!b._childMenu){b._submenuWanted=false;b._request=null;b.setAttribute('aria-expanded','false');return;}
+        leave=setTimeout(()=>{if(b._childInside)return;b._submenuWanted=false;b._request=null;b.setAttribute('aria-expanded','false');clear();},220);
+        ctx.timers.add(leave);
+      });
+    }
+    const r=menu.getBoundingClientRect();if(r.right>window.innerWidth)menu.style.left=Math.max(4,window.innerWidth-r.width-4)+'px';if(r.bottom>window.innerHeight)menu.style.top=Math.max(4,window.innerHeight-r.height-4)+'px';
+  }
+  installMenuKeyboard(menu) {menu.addEventListener('keydown',event=>{const items=[...menu.children].filter(node=>node.getAttribute?.('role')==='menuitem'&&!node.disabled);if(!items.length)return;const current=items.includes(document.activeElement)?document.activeElement:items[0],at=items.indexOf(current),move=index=>{event.preventDefault();items[(index+items.length)%items.length].focus();};if(event.key==='ArrowDown')move(at+1);else if(event.key==='ArrowUp')move(at-1);else if(event.key==='Home')move(0);else if(event.key==='End')move(items.length-1);else if(event.key==='ArrowRight'&&current._openSubmenu){event.preventDefault();void current._openSubmenu();}else if(event.key==='ArrowLeft'&&menu._anchor){event.preventDefault();const anchor=menu._anchor;anchor._submenuWanted=false;anchor._childMenu=null;anchor.setAttribute('aria-expanded','false');menu.remove();const index=this.currentMenu?.elements?.indexOf(menu)??-1;if(index>=0)this.currentMenu.elements.splice(index,1);anchor.focus();}else if(event.key==='Escape'){event.preventDefault();const target=menu._anchor||this.currentMenu?.returnFocus;this.closeContextMenu();target?.focus?.();}else if(event.key==='Tab')this.closeContextMenu();});}
+  showMenu(x,y,items) {const returnFocus=document.activeElement;this.closeContextMenu();const ctx={elements:[],timers:new Set(),returnFocus};this.currentMenu=ctx;const menu=this.createContextMenu(x,y);ctx.elements.push(menu);this.appendContextMenuItems(menu,items);this.installMenuKeyboard(menu);ctx.removeListener=e=>{if(!ctx.elements.some(n=>n.contains(e.target)))this.closeContextMenu();};document.addEventListener('mousedown',ctx.removeListener,true);setTimeout(()=>[...menu.children].find(node=>node.getAttribute?.('role')==='menuitem'&&!node.disabled)?.focus(),0);return menu;}
+  async showSubmenu(parent,b,children,force=false) {
+    if(force){parent._submenuOwner=b;b._submenuWanted=true;}
+    const ctx=this.currentMenu;if(!ctx)return;
+    const token={};b._request=token;
+    const items=typeof children==='function'?await children():children;
+    if(this.currentMenu!==ctx||b._request!==token||!b.isConnected||parent._submenuOwner!==b||(!force&&!b._submenuWanted))return;
+    for(const old of [...ctx.elements])if(old._parentMenu===parent){if(old._anchor){old._anchor._request=null;old._anchor._childMenu=null;}old._anchor?.setAttribute('aria-expanded','false');old.remove();ctx.elements.splice(ctx.elements.indexOf(old),1);}
+    const r=b.getBoundingClientRect(),menu=this.createContextMenu(r.right+3,r.top);
+    menu._parentMenu=parent;menu._anchor=b;b._childMenu=menu;b._childInside=false;b.setAttribute('aria-expanded','true');ctx.elements.push(menu);
+    menu.addEventListener('mouseenter',()=>{b._childInside=true;b._submenuWanted=true;});
+    menu.addEventListener('mouseleave',()=>{b._childInside=false;const t=setTimeout(()=>{if(b._childInside||b._pointerInside)return;b._submenuWanted=false;b._request=null;b._childMenu=null;b.setAttribute('aria-expanded','false');menu.remove();const index=ctx.elements.indexOf(menu);if(index>=0)ctx.elements.splice(index,1);},220);ctx.timers.add(t);});
+    this.appendContextMenuItems(menu,items);
+    this.installMenuKeyboard(menu);
+    const bounds=menu.getBoundingClientRect();if(bounds.right>window.innerWidth)menu.style.left=Math.max(4,r.left-bounds.width-3)+'px';
+    return menu;
+  }
+  showProfileMenu(x,y,p) {return this.showMenu(x,y,[{label:this.t('连接'),action:()=>this.openProfile(p)},{label:this.t('编辑会话'),action:()=>this.editProfile(p)},{label:this.t('重命名会话'),action:()=>this.renameProfile(p)},{label:this.t(this.isFavorite(p.id)?'取消收藏':'收藏并置顶'),action:()=>this.toggleFavorite(p)},{label:this.t(this.productionRequired(p)?'关闭生产连接确认':'开启生产连接确认'),action:()=>this.toggleProduction(p)},{label:this.t('端口配置'),children:()=>this.getPortConfigMenuItems(p)},{label:this.t('会话日志'),children:()=>this.getProfileLogMenuItems(p)},{label:this.t('移动会话'),action:()=>this.showMoveProfileDialog(p)},{label:this.t('复制会话'),action:()=>this.cloneProfile(p)},this.viewMode==='recent'?{label:this.t('移除最近记录'),action:()=>this.removeRecentConnection(p.id)}:{label:this.t('删除会话'),danger:true,action:()=>this.deleteProfile(p)}]);}
   showFolderMenu(x,y,node) {return this.showMenu(x,y,[{label:this.t('新建会话'),action:()=>this.createNativeProfile(node.groupId||node.path||'')},{label:this.t('新建子分组'),action:()=>this.showGroupDialog(node)},{label:this.t('移动目录'),disabled:!node.group,action:()=>this.showMoveGroupDialog(node.group)},{label:this.t('重命名分组'),disabled:!node.group,action:()=>this.renameGroup(node.group)},{label:this.t('删除分组及会话'),danger:true,disabled:!node.group,action:()=>this.deleteGroup(node.group)}]);}
   async editProfile(profile,draft) {const live=this.clone(this.profileById(profile.id)||profile),provider=this.profilesService?.providerForProfile?.(live);if(!provider||!this.ngbModal||!tabbySettings?.EditProfileModalComponent)return this.showProfileDialog(draft||live,live.group||'');let modal;try{modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});}catch{return this.showProfileDialog(draft||live,live.group||'');}Object.assign(modal.componentInstance,{partialProfile:this.clone(draft||live),profileProvider:provider});const result=await modal.result.catch(()=>null);if(!result)return this.refreshAndRender();try{result.type=provider.id;await this.guardedWriteProfile(result,live);await this.refreshAndRender();}catch(error){this.showEditDraftRecovery(result,live,error);}}
   createProfileGroupPicker(value) {const options=this.profileGroupChoices(),input=this.input('text',this.displayGroup(value)),list=this._el('datalist');list.id=this.makeId('groups');options.forEach(o=>{const e=this._el('option');e.value=o.label;list.append(e);});input.setAttribute('list',list.id);return {input,list,options,initialText:input.value};}
@@ -1089,6 +1371,7 @@ class SessionManagerService {
   showMoveProfileDialog(p) {return this.showMoveDestinationDialog(this.t('移动会话'),this.profileName(p),p.group||'',this.moveDestinationOptions(),async group=>{const live=this.profileById(p.id);if(!live)throw Error(this.t('会话已被删除。'));await this.writeProfile({...this.clone(live),group:group||undefined});});}
   showMoveGroupDialog(g) {return this.showMoveDestinationDialog(this.t('移动目录'),g.name,g.parentGroupId||'',this.moveDestinationOptions(g.id),async parent=>{if(parent&&this.groupHasAncestor(parent,g.id))throw Error(this.t('不能移动到自身或子目录。'));const live=this.liveGroups().find(x=>x.id===g.id);if(live){live.parentGroupId=parent||undefined;delete live.parentId;await this.saveFeatureState();}});}
   async renameGroup(g) {const name=await this.prompt(this.t('重命名分组'),this.t('名称'),g.name);if(name?.trim()){const live=this.liveGroups().find(x=>x.id===g.id);if(live){live.name=name.trim();await this.saveFeatureState();await this.refreshAndRender();}}}
+  async renameProfile(p) {const original=this.clone(this.profileById(p.id)||p),value=await this.prompt(this.t('重命名会话'),this.t('名称'),this.profileName(original));if(value===null)return;const name=String(value).trim();if(!name){this.notify(this.t('名称不能为空。'),'error');return;}let rollbackLogReference=()=>{};try{const current=await this.checkEditConflict(original,original),next=this.clone(current),latest=this.profileById(p.id);if(!latest||this.fingerprint(latest)!==this.fingerprint(current))throw Error(this.t('配置再次发生变化，请重新打开编辑窗口。'));next.name=name;delete next.sessionManagerGeneratedName;rollbackLogReference=this.logger?.prepareProfileRename?.(current,next)||rollbackLogReference;try{await this.writeProfile(next,false);}catch(error){rollbackLogReference();throw error;}if(this.logger?.commitProfileRename&&!this.logger.commitProfileRename(current,next))this.log('Could not update legacy log-directory aliases after profile rename');this.syncOpenProfileName(p.id,name);await this.refreshAndRender();}catch(error){this.notify(String(this.t(error.message)||error.message||error),'error');}}
   showGroupDialog(parent) {const ref=this._dialog(this.t('新建独立目录')),name=this.addField(ref.body,this.t('名称'),this.input('text',''));ref.footer.prepend(this.createButton(this.t('保存'),this.t('保存'),async()=>{if(!name.value.trim())return;const g={id:this.makeId('group'),name:name.value.trim(),parentGroupId:parent?.groupId||undefined};if(this.profilesService?.newProfileGroup)await this.profilesService.newProfileGroup(g,{genId:false});else this.config.store.groups=[...this.liveGroups(),g];await this.saveFeatureState();ref.overlay.remove();await this.refreshAndRender();},'tsm2-primary'));return ref;}
   async createNativeProfile(group='',draft=null) {
     this.closeContextMenu();

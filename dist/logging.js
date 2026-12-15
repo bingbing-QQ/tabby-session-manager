@@ -13,6 +13,8 @@ class AutoLoggerDecorator extends terminal.TerminalDecorator {
   attach(tab){this.engine.attach(tab);}
   detach(tab){this.engine.detach(tab);}
   describeTab(tab){return this.engine.describeTab(tab);}
+  prepareProfileRename(before,after){return this.engine.prepareProfileRename(before,after);}
+  commitProfileRename(before,after){return this.engine.commitProfileRename(before,after);}
   installBridge(){return this.engine.installBridge();}
   ngOnDestroy(){this.engine.ngOnDestroy();}
 }

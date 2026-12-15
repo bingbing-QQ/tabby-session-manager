@@ -10,7 +10,8 @@ function findCLI(){
  if(!cli)throw Error('Cannot locate npm-cli.js. Run this check using npm.cmd run prepare:test.');
  return cli;
 }
-module.exports=function runNpm(args,cwd){
+module.exports=function runNpm(args,cwd,{interactive=false}={}){
  // Invoke the npm JavaScript entry directly; never parse arguments through cmd.exe.
- return spawnSync(process.execPath,[findCLI(),...args],{cwd,encoding:'utf8',timeout:120000,windowsHide:true});
+ // Publishing inherits the real terminal so npm can show and complete its 2FA challenge.
+ return spawnSync(process.execPath,[findCLI(),...args],{cwd,encoding:'utf8',timeout:interactive?600000:120000,windowsHide:true,...(interactive?{stdio:'inherit'}:{})});
 };

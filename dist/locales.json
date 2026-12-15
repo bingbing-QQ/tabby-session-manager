@@ -23,10 +23,6 @@
     "读取 Tabby 会话列表失败",
     "Could not read Tabby sessions"
   ],
-  "会话列表暂不可用；请检查 Tabby 配置文件。": [
-    "会话列表暂不可用；请检查 Tabby 配置文件。",
-    "The session list is unavailable. Check the Tabby configuration."
-  ],
   "ProfilesService 启动期读取失败，改用 config.yaml 回退": [
     "ProfilesService 启动期读取失败，改用 config.yaml 回退",
     "ProfilesService unavailable at startup; using config.yaml"
@@ -847,9 +843,9 @@
     "添加到收藏夹",
     "Add to Favorites"
   ],
-  "切换到已打开窗口": [
-    "切换到已打开的会话",
-    "Switch to Open Session"
+  "重命名会话": [
+    "重命名会话",
+    "Rename Session"
   ],
   "关闭生产连接确认": [
     "取消连接前确认",
@@ -2239,13 +2235,9 @@
     "默认关闭。仅在需要命令审计时启用：输入的密码或令牌可能被写入本地日志。",
     "Off by default. Enable only for command auditing: typed passwords or tokens may be written to local logs."
   ],
-  "SSH profile log directories": [
-    "SSH 会话日志文件夹",
-    "SSH Session Log Folders"
-  ],
-  "Set a separate local log directory for each SSH profile.": [
-    "为每个 SSH 会话设置独立的本地日志文件夹。",
-    "Set a separate local log folder for each SSH session."
+  "会话日志管理": [
+    "会话日志管理",
+    "Session Log Management"
   ],
   "Loading...": [
     "正在加载",
@@ -3031,13 +3023,17 @@
     "目录全部日志",
     "All Directory Logs"
   ],
+  "Log scope all compact": [
+    "全部日志",
+    "All logs"
+  ],
+  "Log scope session compact": [
+    "仅此会话",
+    "Session only"
+  ],
   "仅此会话": [
     "仅此会话",
     "This Session Only"
-  ],
-  "日志仅按文件名匹配，不读取内容。同名或重命名日志可查看目录全部日志。": [
-    "日志仅按文件名匹配，不读取内容。同名或重命名日志可查看目录全部日志。",
-    "Logs are matched by file name without reading contents. For duplicate or renamed sessions, view all directory logs."
   ],
   "加载更多": [
     "加载更多",
@@ -3062,5 +3058,149 @@
   "请先取消固定此窗口": [
     "请先取消固定此窗口",
     "Unpin this window first"
+  ],
+  "会话断开提醒": [
+    "会话断开提醒",
+    "Session Disconnect Alerts"
+  ],
+  "双击识别延迟": [
+    "双击识别延迟",
+    "Double-click Recognition Delay"
+  ],
+  "连接中": [
+    "连接中",
+    "Connecting"
+  ],
+  "已断开": [
+    "已断开",
+    "Disconnected"
+  ],
+  "会话连接状态": [
+    "会话连接状态",
+    "Session Connection Status"
+  ],
+  "打开会话管理器": [
+    "打开会话管理器",
+    "Open Session Manager"
+  ],
+  "当前没有打开的 SSH 会话。": [
+    "当前没有打开的 SSH 会话。",
+    "No SSH sessions are currently open."
+  ],
+  "Timestamp": [
+    "时间戳",
+    "Timestamp"
+  ],
+  "Timestamp format label": [
+    "格式",
+    "Format"
+  ],
+  "Default timestamp format": [
+    "默认格式",
+    "Default format"
+  ],
+  "Custom timestamp format": [
+    "自定义",
+    "Custom"
+  ],
+  "Timestamp preview label": [
+    "预览",
+    "Preview"
+  ],
+  "Timestamp format help": [
+    "格式说明",
+    "Format help"
+  ],
+  "Timestamp enabled": [
+    "启用",
+    "Enabled"
+  ],
+  "Timestamp disabled": [
+    "禁用",
+    "Disabled"
+  ],
+  "Enable timestamps": [
+    "启用时间戳",
+    "Enable timestamps"
+  ],
+  "Timestamp is globally disabled. Profile choices are kept and take effect when enabled.": [
+    "时间戳已全局禁用；各会话设置会保留，重新启用后生效。",
+    "Timestamp is globally disabled. Profile choices are kept and take effect when enabled."
+  ],
+  "Enabled sessions share this timestamp format.": [
+    "已启用时间戳的会话共用此格式。",
+    "Sessions with timestamps enabled share this format."
+  ],
+  "Could not save timestamp settings. Previous settings are still active.": [
+    "时间戳设置保存失败，仍使用之前的设置。",
+    "Could not save timestamp settings. Previous settings are still active."
+  ],
+  "Timestamp profile no longer exists": [
+    "会话已被删除，无法保存时间戳设置。",
+    "This profile no longer exists. Timestamp settings were not saved."
+  ],
+  "Log directory saved. The backup path record could not be updated.": [
+    "日志目录已保存并生效，但备用路径记录更新失败。",
+    "Log directory saved and active, but its backup path record could not be updated."
+  ],
+  "Timestamp format date tokens": [
+    "日期：YYYY / YY 年；M / MM / MMM / MMMM / Mo 月；D / DD / Do 日；DDD / DDDD / DDDo 年内日；d / dd / ddd / dddd / do 星期。",
+    "Date: YYYY / YY year; M / MM / MMM / MMMM / Mo month; D / DD / Do day; DDD / DDDD / DDDo day of year; d / dd / ddd / dddd / do weekday."
+  ],
+  "Timestamp format time tokens": [
+    "时间：H / HH 24 小时；h / hh 12 小时；k / kk 1–24 小时；m / mm 分；s / ss 秒；S / SS / SSS 毫秒；A / a 上午或下午。",
+    "Time: H / HH 24-hour; h / hh 12-hour; k / kk 1–24 hour; m / mm minute; s / ss second; S / SS / SSS fractional second; A / a AM/PM."
+  ],
+  "Timestamp format extra tokens": [
+    "其他：Z / ZZ 本地时区偏移；X / x Unix 秒或毫秒；Q / Qo 季度；E ISO 星期；W / WW / Wo ISO 周；GG / GGGG ISO 周所属年。",
+    "Other: Z / ZZ local UTC offset; X / x Unix seconds or milliseconds; Q / Qo quarter; E ISO weekday; W / WW / Wo ISO week; GG / GGGG ISO week-year."
+  ],
+  "Timestamp format literals": [
+    "中文和标点可直接输入；固定英文用 [文字] 或反斜杠转义，例如 YYYY-MM-DD[T]HH:mm:ss.SSSZ。外层方括号由插件添加。",
+    "Enter Chinese text and punctuation directly. Wrap fixed letters in [text] or escape with a backslash, for example YYYY-MM-DD[T]HH:mm:ss.SSSZ. The plugin adds the outer brackets."
+  ],
+  "Timestamp format scope": [
+    "使用本地时间；Z 只显示时区偏移，不转换时区。英文月份和星期名称不会随界面语言改变。最多 256 个字符；离开输入框后保存有效格式。",
+    "Uses local time; Z displays the offset without converting the time zone. English month and weekday names do not change with the interface language. Maximum 256 characters; valid formats are saved when the field loses focus."
+  ],
+  "TIMESTAMP_FORMAT_INVALID": [
+    "格式无效，请查看格式说明。",
+    "Invalid format. See Format help."
+  ],
+  "TIMESTAMP_FORMAT_TYPE": [
+    "时间格式必须是文本。",
+    "The timestamp format must be text."
+  ],
+  "TIMESTAMP_FORMAT_EMPTY": [
+    "请输入时间格式。",
+    "Enter a timestamp format."
+  ],
+  "TIMESTAMP_FORMAT_TOO_LONG": [
+    "时间格式不能超过 256 个字符。",
+    "The timestamp format cannot exceed 256 characters."
+  ],
+  "TIMESTAMP_FORMAT_CONTROL": [
+    "时间格式不能包含换行或控制字符。",
+    "The timestamp format cannot contain line breaks or control characters."
+  ],
+  "TIMESTAMP_FORMAT_LITERAL": [
+    "固定文字的方括号未正确配对。",
+    "Literal text brackets are not balanced."
+  ],
+  "TIMESTAMP_FORMAT_ESCAPE": [
+    "反斜杠后需要一个要转义的字符。",
+    "A backslash must be followed by a character to escape."
+  ],
+  "TIMESTAMP_FORMAT_TOKEN": [
+    "存在不支持的格式标记；固定英文请放入方括号。",
+    "Unsupported format token. Put fixed letters in brackets."
+  ],
+  "TIMESTAMP_FORMAT_NO_TOKEN": [
+    "格式必须至少包含一个日期或时间标记。",
+    "The format must include at least one date or time token."
+  ],
+  "TIMESTAMP_INVALID_DATE": [
+    "无法预览此时间。",
+    "This date cannot be previewed."
   ]
 }

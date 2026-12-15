@@ -2,11 +2,12 @@
 // Tabby v1.0.238: theme variables, TerminalColorScheme and public tab.configure().
 const {ensureContrast,onColor}=require('./contrast');
 const HOST_STYLE_ID = 'tabby-session-manager-host-theme';
-const TERMINAL_KEYS = ['colorScheme', 'lightColorScheme', 'background'];
+const TERMINAL_KEYS = ['colorScheme', 'lightColorScheme', 'background', 'fontWeight'];
 const STATE_KEYS = ['syncHostTheme', 'syncTerminalTheme', 'terminalThemeBackup', 'themePreset'];
 const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const snapshot = (obj,keys) => Object.fromEntries(keys.map(key=>[key,{exists:obj[key]!==undefined,value:copy(obj[key])}]));
+const normalizeBackup = (backup,term) => {if(backup?.version===1&&backup.original&&!backup.original.fontWeight){backup.original.fontWeight={exists:false};backup.lastApplied||={};backup.lastApplied.fontWeight=term.fontWeight;}return backup;};
 const restore = (obj,values) => { for(const [key,item] of Object.entries(values)) {
   if(item.exists)obj[key]=copy(item.value);
   else if(Object.getOwnPropertyDescriptor(obj,key)?.configurable===false)obj[key]=undefined;
@@ -29,12 +30,13 @@ class SessionHostThemeSync {
   }
   terminalScheme(key) {
     const p=this.palette(key);
+    const terminalForeground=p.terminalFg||p.fg;
     const colors=p.light
-      ? ['#242424','#a5283b','#23633d','#76540b','#2457a7','#793c91','#12616d','#626262','#4c4c4c','#b22038','#1b6338','#7a5200','#174eaa','#76318f','#006575','#171714']
+      ? [terminalForeground,'#a5283b','#23633d','#76540b','#2457a7','#793c91','#12616d',terminalForeground,terminalForeground,'#b22038','#1b6338','#7a5200','#174eaa','#76318f','#006575',terminalForeground]
       : ['#20242c','#e68b8b','#93c6a2','#dfc080','#8eb4e0','#c6a2d8','#8ac7ce','#d4d9e2','#7d8795','#ffaaaa','#b7e2be','#f4d798','#b0d1f5','#e0bbed','#b2e1e6','#f1f3f7'];
     const selection=p.light?'#cbd8ce':'#364252';
-    return {name:'Session Manager · '+p.label,foreground:ensureContrast(p.fg,p.a),background:p.a,cursor:ensureContrast(p.fg,p.a),cursorAccent:p.a,
-      selection,selectionForeground:ensureContrast(p.fg,selection),colors:colors.map(color=>ensureContrast(color,p.a))};
+    return {name:'Session Manager · '+p.label,foreground:ensureContrast(terminalForeground,p.a),background:p.a,cursor:ensureContrast(terminalForeground,p.a),cursorAccent:p.a,
+      selection,selectionForeground:ensureContrast(terminalForeground,selection),colors:colors.map(color=>ensureContrast(color,p.a))};
   }
   applyUI(key) {
     if(typeof document==='undefined'||this.disposed)return;
@@ -110,15 +112,16 @@ class SessionHostThemeSync {
       if(wantTerminal) {
         if(state.syncTerminalTheme&&(!state.terminalThemeBackup||state.terminalThemeBackup.version!==1))throw Error('终端配色备份不可用，请先关闭终端同步并检查设置。');
         if(!state.terminalThemeBackup)state.terminalThemeBackup={version:1,createdAt:new Date().toISOString(),original:copy(beforeTerminal),lastApplied:{}};
-        const backup=state.terminalThemeBackup;
+        const backup=normalizeBackup(state.terminalThemeBackup,term);
         if(backup.version!==1||!backup.original||TERMINAL_KEYS.some(k=>!backup.original[k]))throw Error('终端配色备份格式不完整，未修改配色。');
         const scheme=this.terminalScheme(key);
-        const values={colorScheme:scheme,lightColorScheme:scheme,background:'colorScheme'};
+        const originalWeight=backup.original.fontWeight.exists?backup.original.fontWeight.value:400;
+        const values={colorScheme:scheme,lightColorScheme:scheme,background:'colorScheme',fontWeight:this.palette(key).light?500:originalWeight};
         if(!store.terminal)store.terminal=term;
         for(const name of TERMINAL_KEYS){term[name]=copy(values[name]);backup.lastApplied[name]=copy(values[name]);}
         changedTerminal=true;
       } else if(state.terminalThemeBackup) {
-        const backup=state.terminalThemeBackup;
+        const backup=normalizeBackup(state.terminalThemeBackup,term);
         if(backup.version!==1||!backup.original||!backup.lastApplied||TERMINAL_KEYS.some(k=>!backup.original[k]))throw Error('终端配色备份格式不完整，未执行恢复。');
         for(const name of TERMINAL_KEYS){
           if(equal(term[name],backup.lastApplied[name])){restore(term,{[name]:backup.original[name]});changedTerminal=true;}

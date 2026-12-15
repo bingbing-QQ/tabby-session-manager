@@ -8,7 +8,7 @@ const blend=(a,b,t)=>{const rgb=h=>h.slice(1).match(/../g).map(x=>parseInt(x,16)
 const rows=[];
 for(const [key,p] of Object.entries(palettes())){
  const scheme=c.terminalScheme(key),foreground=contrast(scheme.foreground,scheme.background),ansi=Math.min(...scheme.colors.map(color=>contrast(color,scheme.background)));
- assert(foreground>=7,key+' terminal foreground '+foreground);assert(ansi>=7,key+' ANSI '+ansi);
+ assert(foreground>=7,key+' terminal foreground '+foreground);assert(ansi>=7,key+' ANSI '+ansi);if(p.light){assert(foreground>=10,key+' light terminal foreground '+foreground);assert.equal(scheme.foreground,p.terminalFg,key+' terminal foreground must use the explicit dark palette color');for(const index of [0,7,8,15])assert.equal(scheme.colors[index],p.terminalFg,key+' neutral ANSI '+index+' must stay solid at small font sizes');}
  assert(contrast(scheme.selectionForeground,scheme.selection)>=7,key+' selection');
  const fg=p.fg||'#e8edf5',muted=p.muted||'#aab8ca';
  const surfaces=key==='graphiteGlass'?[p.a,p.b,'#43464d']:key==='ghibliSky'?[p.a,p.b,'#b0e0ee','#f1efdf']:p.light?[p.a,'#ffffff']:[p.a,blend(p.a,'#ffffff',.12)];

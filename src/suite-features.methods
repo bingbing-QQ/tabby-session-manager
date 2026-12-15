@@ -8,17 +8,17 @@
     this.runInZone(()=>{this.closeContextMenu();document.querySelectorAll('.tsm2-overlay').forEach(overlay=>overlay.remove());this.render();if(typeof window!=='undefined')window.dispatchEvent(new Event('tabby-session-suite-language-changed'));});
   }
 
-  getThemePalettes() { return {"graphiteGlass":{"label":"石墨月光","note":"原炭灰玻璃底 · 加强文字对比","a":"#17191e","b":"#252930","glow":"166,177,194","accent":"#dbe9f9","fg":"#f3f4f6","muted":"#dce1e8"},"obsidianChampagne":{"label":"曜石香槟","note":"近黑中性底 · 柔和香槟金","a":"#151619","b":"#151619","accent":"#d9bd89","fg":"#f4f3ef","muted":"#c8c5bd","edge":"#38393f","fill":"#ffffff09"},"warmFrost":{"label":"暖霜石墨","note":"微黄奶霜底 · 深黑字","a":"#f1eddf","b":"#f1eddf","accent":"#59492d","fg":"#171714","muted":"#414037","edge":"#d0c8b4","fill":"#fffdf344","light":true},"nocturneGlass":{"label":"夜航玻璃","note":"深墨大底 · 局部玻璃受光","a":"#0b1322","b":"#0b1322","accent":"#e4b863","fg":"#f0f2f6","muted":"#a6afbf","edge":"#ffffff26","fill":"#ffffff0b","scene":"radial-gradient(ellipse at 100% 22%,rgba(124,156,196,.075),transparent 35%),radial-gradient(ellipse at 0% 85%,rgba(228,184,99,.025),transparent 30%),#0b1322"},"ghibliSky":{"label":"吉卜力晴空","note":"天空蓝 · 奶油与薄荷","a":"#8bcfe4","b":"#9ad7e6","accent":"#1d493c","fg":"#142c29","muted":"#29413e","edge":"#73b5b6","fill":"#f9f4df75","input":"#f8f5e8d9","light":true,"scene":"radial-gradient(ellipse at 0% 0%,#d3f1f5 0,transparent 35%),linear-gradient(170deg,#8bcfe4,#9ad7e6)"},"playfulNeo":{"label":"俏皮野兽派","note":"青绿 · 亮黄 · 珊瑚红与硬阴影","a":"#4ecdc4","b":"#4ecdc4","accent":"#111111","fg":"#111111","muted":"#24312f","edge":"#111111","fill":"#ffffff","input":"#ffffff","light":true},"liquidGlass":{"label":"流动玻璃","note":"通透叠层 · 青紫折射与柔亮边缘","a":"#252b3b","b":"#24343d","fg":"#f4f2ff","muted":"#e3dfef","accent":"#a3eeea","edge":"#d5e9ff75","fill":"#ffffff0d","input":"linear-gradient(120deg,#ffffff22,#c3bfff0d,#aeffff16)","selected":"linear-gradient(130deg,#ffffff1c,#b8beff0e 45%,#a9ffeb18)","scene":"radial-gradient(ellipse at -25% 15%,#a879e95c,transparent 58%),radial-gradient(ellipse at 140% 75%,#5ae2da52,transparent 60%),linear-gradient(145deg,#36374b,#242d3b)"},"modernGradient":{"label":"现代渐变","note":"赛博朋克 · 电紫、霓虹青与玫红","a":"#100c20","b":"#1d0f29","fg":"#f4f2ff","muted":"#ccc5df","accent":"#5df6ff","edge":"#c153ff50","fill":"#ffffff08","input":"#140f27","selected":"linear-gradient(100deg,#a626f860,#e91ba538,#00edff20)","scene":"radial-gradient(ellipse at 0% 5%,#7922c94a,transparent 65%),radial-gradient(ellipse at 100% 100%,#ff1fa92b,transparent 55%),linear-gradient(155deg,#1a102c,#0b0c20)"}}; }
+  getThemePalettes() { return __SESSION_THEME_PALETTES__; }
 
   applyThemeToSurface(surface) {
     const p = this.getThemePalettes()[this.themePreset] || this.getThemePalettes().nocturneGlass;
     surface.dataset.tsmTheme = this.themePreset;
     surface.dataset.modernTheme = String(this.themePreset !== 'graphiteGlass');
-    for (const [key,value] of Object.entries({'--sk-ink':p.a,'--sk-accent-rgb':p.accent.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16)).join(','),'--sk-gold':p.accent,'--sk-scene':'radial-gradient(ellipse at 90% 0%,rgba('+p.glow+',.25),transparent 58%),linear-gradient(155deg,'+p.a+','+p.b+')','--theme-bg-1':p.a,'--tsm2-accent':p.accent,'--tsm2-fg':'#e8edf5','--tsm2-muted':'#aab8ca'})) surface.style.setProperty(key,value);
-    const customKeys=['--sk-light','--sk-muted','--sk-edge','--sk-depth','--ui-scheme','--ui-fill','--ui-input','--ui-selected','--ui-highlight','--ui-danger','--ui-success'];
+    for (const [key,value] of Object.entries({'--sk-ink':p.a,'--sk-accent-rgb':p.accent.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16)).join(','),'--sk-gold':p.accent,'--sk-scene':'radial-gradient(ellipse at 90% 0%,rgba('+(p.glow||'166,177,194')+',.25),transparent 58%),linear-gradient(155deg,'+p.a+','+p.b+')','--theme-bg-1':p.a,'--tsm2-accent':p.accent,'--tsm2-fg':'#e8edf5','--tsm2-muted':'#aab8ca','--ui-backdrop':'#030712b8'})) surface.style.setProperty(key,value);
+    const customKeys=['--sk-light','--sk-muted','--sk-edge','--sk-depth','--ui-scheme','--ui-fill','--ui-input','--ui-selected','--ui-highlight','--ui-danger','--ui-success','--ui-backdrop'];
     customKeys.forEach(key=>surface.style.removeProperty(key));
     if(this.themePreset === 'graphiteGlass') { for(const [key,value] of Object.entries({'--sk-light':p.fg,'--sk-muted':p.muted,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted})) surface.style.setProperty(key,value); return; }
-    const values={'--sk-scene':p.scene||p.a,'--sk-light':p.fg,'--sk-muted':p.muted,'--sk-edge':p.edge,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted,'--sk-depth':p.light?'0 12px 32px #00000018':'0 18px 48px #03071255,inset 0 1px 0 #ffffff26','--ui-scheme':p.light?'light':'dark','--ui-fill':p.fill,'--ui-input':p.input||p.fill,'--ui-selected':p.selected||(p.light?'#ffffffb0':'#ffffff14'),'--ui-highlight':p.light?'#ffffff99':'#ffffff20','--ui-danger':p.light?'#9b2535':'#ffc5c9','--ui-success':p.light?'#19442d':'#b2ceb8'};
+    const values={'--sk-scene':p.scene||p.a,'--sk-light':p.fg,'--sk-muted':p.muted,'--sk-edge':p.edge,'--tsm2-fg':p.fg,'--tsm2-muted':p.muted,'--sk-depth':p.light?'0 12px 32px #00000018':'0 18px 48px #03071255,inset 0 1px 0 #ffffff26','--ui-scheme':p.light?'light':'dark','--ui-fill':p.fill,'--ui-input':p.input||p.fill,'--ui-selected':p.selected||(p.light?'#ffffffb0':'#ffffff14'),'--ui-highlight':p.light?'#ffffff99':'#ffffff20','--ui-danger':p.light?'#9b2535':'#ffc5c9','--ui-success':p.light?'#19442d':'#b2ceb8','--ui-backdrop':p.light?'#19304752':'#030712b8'};
     Object.entries(values).forEach(([key,value])=>surface.style.setProperty(key,value));
   }
 
@@ -146,12 +146,13 @@
       }
       chain.forEach(id => visited.add(id));
     }
-    const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups };
+    const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups, timestampSettings: this.timestampSettingsForBackup(data.timestampSettings) };
     const keys = new Set(this.profiles.map(profile => this.profileIdentityKey(profile)));
     data.profiles.forEach((raw, index) => {
       if (!raw || !raw.name || !['ssh', 'telnet', 'local', 'serial'].includes(raw.type)) { plan.invalid.push({ index: index + 1, message: this.t('名称为空或协议不受支持。') }); return; }
       const options = this.safeBackupOptions(raw.type, raw.options);
       const profile = { name: this.safeImportText(raw.name, 256), type: raw.type, color: this.validColor(raw.color), description: this.safeImportText(raw.description, 2000), host: options.host || options.target || '', port: options.port, username: options.user || options.username || '', groupRef: String(raw.groupRef || ''), groupPath: byId.has(String(raw.groupRef || '')) ? '' : this.canonicalGroupPath(raw.groupPath), backupOptions: options, favorite: raw.favorite === true, confirmBeforeConnect: raw.confirmBeforeConnect === true };
+      if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
       if (['ssh', 'telnet'].includes(raw.type) && !profile.host) profile.pendingHost = true;
       const key = this.profileIdentityKey(profile), conflict = keys.has(key); keys.add(key);
       const entry = { index: index + 1, profile, conflict }; plan.entries.push(entry); if (conflict) plan.conflicts.push(entry);
@@ -176,11 +177,15 @@
   }
 
   async toggleFavorite(profile) {
-    const state = this.featureState();
-    const ids = new Set((state.favoriteIds || []).map(String));
-    if (ids.has(String(profile.id))) ids.delete(String(profile.id)); else ids.add(String(profile.id));
-    state.favoriteIds = Array.from(ids);
-    await this.saveFeatureState(); this.treeModel = null; this.render();
+    await this.toggleProfileFlag('favoriteIds',profile);this.treeModel = null;this.render();
+  }
+
+  async toggleProfileFlag(key,profile) {
+    const id=String(profile.id),queueKey=key+'\u001f'+id;this.profileFlagWrites||=new Map();
+    const run=async()=>{const state=this.featureState(),ids=new Set((state[key]||[]).map(String)),before=ids.has(id);before?ids.delete(id):ids.add(id);state[key]=Array.from(ids);
+      try{await this.saveFeatureState();}catch(error){if(this.featureState()===state){const current=new Set((state[key]||[]).map(String));if(current.has(id)!==before){before?current.add(id):current.delete(id);state[key]=Array.from(current);}}throw error;}};
+    const pending=(this.profileFlagWrites.get(queueKey)||Promise.resolve()).then(run,run);this.profileFlagWrites.set(queueKey,pending);
+    try{return await pending;}finally{if(this.profileFlagWrites.get(queueKey)===pending)this.profileFlagWrites.delete(queueKey);}
   }
 
   async updateRecentConnections(transform) {
@@ -221,6 +226,7 @@
     try { await this.saveFeatureState(); } catch (error) { this.log(this.t('保存最近打开记录失败'), error); }
   }
 
+  setViewMode(value) {this.viewMode=value;const root=this.getRoot();const recentActions=root?.querySelector('.tsm2-recent-actions');if(recentActions)recentActions.hidden=value!=='recent';root?.querySelectorAll('[data-view]').forEach(item=>{const selected=item.dataset.view===value;item.classList.toggle('selected',selected);item.setAttribute('aria-pressed',String(selected));});this.refreshSearchTree();}
   renderFeatureBar(panel) {
     const bar = document.createElement('div'); bar.className = 'tsm2-feature-bar';
     [
@@ -229,7 +235,7 @@
       ['recent', this.t('最近'), ['M3 11a9 9 0 1 1 2.6 7.4 M3 4v7h7 M12 7v5l3 2']],
       ['opened', this.t('已开窗口'), ['M8 7V3h13v13h-4 M3 8h13v13H3z']]
     ].forEach(([value, label, paths]) => {
-      const button = this.createSvgButton(paths, label, () => { this.viewMode = value; const recentActions = this.getRoot().querySelector('.tsm2-recent-actions'); if (recentActions) recentActions.hidden = value !== 'recent'; this.refreshSearchTree(); this.getRoot().querySelectorAll('.tsm2-feature-bar button').forEach(item => { const selected = item.dataset.view === value; item.classList.toggle('selected', selected); item.setAttribute('aria-pressed', String(selected)); }); });
+      const button = this.createSvgButton(paths, label, () => this.setViewMode(value));
       button.className = 'tsm2-view-button' + ((this.viewMode || 'all') === value ? ' selected' : '');
       button.setAttribute('aria-pressed', String((this.viewMode || 'all') === value));
       button.firstElementChild.setAttribute('aria-hidden', 'true');
@@ -272,6 +278,19 @@
     return result;
   }
 
+  syncOpenProfileName(profileId, name) {
+    const id=String(profileId||'');let updated=0;
+    for(const item of this.getOpenTabs()){
+      const tab=item.tab,top=item.top,profile=tab&&tab.profile;if(!profile||String(profile.id)!==id)continue;
+      const previousName=this.profileName(profile),previousTabTitle=tab.displayTitle||tab.title||previousName,previousTopTitle=top&&top!==tab?(top.displayTitle||top.title||''):'';
+      try{profile.name=name;delete profile.sessionManagerGeneratedName;}catch{try{tab.profile={...profile,name};delete tab.profile.sessionManagerGeneratedName;}catch{continue;}}
+      if(typeof tab.setTitle==='function')tab.setTitle(name);else{tab.title=name;tab.titleChange?.next?.(tab.displayTitle||name);}
+      if(top&&top!==tab&&!top.customTitle&&[previousName,previousTabTitle].includes(previousTopTitle)){if(typeof top.setTitle==='function')top.setTitle(name);else{top.title=name;top.titleChange?.next?.(top.displayTitle||name);}}
+      updated++;
+    }
+    this.refreshConnections(false);this.refreshSearchTree?.();this.renderDisconnectAlert?.();return updated;
+  }
+
   refreshConnections(recordNew) {
     this.syncSplitFocusSubscriptions();
     this.syncWindowNumbers();
@@ -288,10 +307,10 @@
         if (recordNew && this.profileById(id)) void this.rememberOpened(profile);
       }
     }
-    const signature = JSON.stringify(Array.from(map, ([id, items]) => [id, items.map(item => item.tab.session && item.tab.session.open === true)]));
+    const signature = JSON.stringify(Array.from(map, ([id, items]) => [id, items.map(item => this.sessionForTab(item.tab)?.open === true)]));
     const changed = signature !== this.connectionSignature;
     if(this.expandedWindowProfiles)for(const id of this.expandedWindowProfiles){const before=this.connectionMap?.get(id)||[],after=map.get(id)||[];if(!after.some(item=>before.some(old=>old.tab===item.tab)))this.expandedWindowProfiles.delete(id);}
-    this.connectionMap = map; this.connectionSignature = signature;
+    this.connectionMap = map; this.connectionSignature = signature;this.updateConnectionHealth(map);
     this.updateUnifiedLogUI(false);
     if (changed && this.getRoot() && !this.destroyed) this.refreshSearchTree();
   }
@@ -300,22 +319,8 @@
     if (!this.appService) return '';
     const windows = this.connectionMap && this.connectionMap.get(String(profile.id)) || [];
     if (!windows.length) return '';
-    const connected = windows.filter(item => item.tab.session && item.tab.session.open === true).length;
+    const connected = windows.filter(item => this.sessionForTab(item.tab)?.open === true).length;
     return connected ? '● ' + connected + '/' + windows.length : this.t('已开 ') + windows.length;
-  }
-
-  async showOpenWindows(profile) {
-    this.refreshConnections(false);
-    const windows = this.connectionMap && this.connectionMap.get(String(profile.id)) || [];
-    if (!windows.length) { this.notify(this.t('当前 Tabby 窗口内没有此会话的终端。'), 'info'); return; }
-    const ref = this.createOverlay(this.t('切换到已打开窗口'));
-    const body = document.createElement('div'); body.className = 'tsm2-dialog-body';
-    windows.forEach((item, index) => body.appendChild(this.createButton(this.t('窗口 ') + (index + 1) + ' · ' + (item.tab.displayTitle || item.tab.title || profile.name) + (item.tab.session && item.tab.session.open ? this.t('（已连接）') : this.t('（连接状态待确认）')), this.t('切换终端窗口'), () => {
-      if (!this.getOpenTabs().some(current => current.tab === item.tab)) throw new Error(this.t('窗口已关闭，请刷新后重试。'));
-      this.runInZone(() => { this.appService.selectTab(item.top); if (item.top !== item.tab && typeof item.top.focus === 'function') item.top.focus(item.tab); });
-      ref.overlay.remove();
-    }, 'tsm2-secondary')));
-    ref.dialog.appendChild(body);
   }
 
   productionRequired(profile) {
@@ -323,9 +328,7 @@
   }
 
   async toggleProduction(profile) {
-    const state = this.featureState(), ids = new Set((state.confirmProfileIds || []).map(String));
-    if (ids.has(String(profile.id))) ids.delete(String(profile.id)); else ids.add(String(profile.id));
-    state.confirmProfileIds = Array.from(ids); await this.saveFeatureState(); this.render();
+    await this.toggleProfileFlag('confirmProfileIds',profile);this.render();
   }
 
   connectionSummary(profile) {
@@ -378,8 +381,7 @@
   }
 
   async guardedWriteProfile(profile, original) {
-    await this.checkEditConflict(profile, original);
-    await this.writeProfile(profile, false);
+    await this.writeProfile(profile, false, original);
   }
 
   deletionImpact(profileIds, groupIds) {
@@ -465,10 +467,10 @@
       summary.textContent = readonly ? this.t('共 ') + items.length + this.t(' 条；筛选 ') + rows.length + this.t(' 条') : this.t('已选 ') + selected.size + ' / ' + items.filter(item => !item.disabled).length + this.t('；筛选 ') + rows.length + this.t(' 条');
       list.replaceChildren();
       rows.slice(page * pageSize, (page + 1) * pageSize).forEach(item => {
-        const row = document.createElement('label'); row.className = 'tsm2-check-row';
+        const row = document.createElement('label'); row.className = 'tsm2-check-row'; row.dataset.selected = String(selected.has(item.key));
         const checkbox = this.input('checkbox'); checkbox.checked = selected.has(item.key); checkbox.disabled = !!item.disabled;
-        checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(item.key); else selected.delete(item.key); summary.textContent = this.t('已选 ') + selected.size + this.t('；筛选 ') + rows.length + this.t(' 条'); if (onChange) onChange(); });
-        const text = document.createElement('span'), title = document.createElement('strong'), detail = document.createElement('small'); title.textContent = item.label; detail.textContent = item.detail || ''; text.append(title, detail); if (!readonly) row.appendChild(checkbox); row.appendChild(text); list.appendChild(row);
+        checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(item.key); else selected.delete(item.key); row.dataset.selected = String(checkbox.checked); summary.textContent = this.t('已选 ') + selected.size + this.t('；筛选 ') + rows.length + this.t(' 条'); if (onChange) onChange(); });
+        const text = document.createElement('span'), title = document.createElement('strong'), detail = document.createElement('small'); text.className = 'tsm2-check-text'; title.className = 'tsm2-check-title'; detail.className = 'tsm2-check-detail'; title.textContent = item.label; detail.textContent = item.detail || ''; text.append(title, detail); if (!readonly) row.appendChild(checkbox); row.appendChild(text); list.appendChild(row);
       });
       pager.replaceChildren(this.createButton(this.t('上一页'), this.t('上一页'), () => { page = Math.max(0, page - 1); draw(); }, 'tsm2-secondary'), document.createTextNode((page + 1) + ' / ' + pages), this.createButton(this.t('下一页'), this.t('下一页'), () => { page = Math.min(pages - 1, page + 1); draw(); }, 'tsm2-secondary'));
     };
@@ -480,7 +482,7 @@
   }
 
   showBulkManager() {
-    const ref = this.createOverlay(this.t('批量管理会话')); ref.dialog.classList.add('tsm2-wide-dialog');
+    const ref = this.createOverlay(this.t('批量管理会话')); ref.dialog.classList.add('tsm2-wide-dialog','tsm2-bulk-dialog'); const header = ref.dialog.querySelector('.tsm2-dialog-header'); header?.append(this.createButton('×', this.t('关闭'), () => ref.overlay.remove(), 'tsm2-icon tsm2-dialog-close'));
     const body = document.createElement('div'); body.className = 'tsm2-dialog-body';
     const selected = new Set();
     this.createPagedChecklist(body, this.liveProfiles().map(profile => ({ key: String(profile.id), label: this.profileName(profile), detail: this.connectionSummary(profile) + ' · ' + this.displayGroup(profile.group) })), selected);
@@ -534,11 +536,11 @@
   }
 
   async waitForOpenedTab(tab, timeout) {
-    if (!tab || !Object.prototype.hasOwnProperty.call(tab, 'session') && !('session' in tab)) return 'opened';
+    if (!tab || !('session' in tab) && !('sshSession' in tab)) return 'opened';
     const deadline = Date.now() + (timeout || 30000);
     while (!this.destroyed && Date.now() < deadline) {
-      if (tab.session && tab.session.open === true) return 'connected';
       if (this.appService && !this.getOpenTabs().some(item => item.tab === tab)) return 'closed';
+      if (this.sessionForTab(tab)?.open === true) return 'connected';
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     return 'pending';
@@ -588,7 +590,7 @@
     try {
       // Preserve empty directories, then isolate each profile transaction for retry.
       let prepared;
-      try { prepared = await this.applyImportPlan({ ...plan, groupPaths: (plan.groupPaths || []).concat(plan.entries.map(entry => entry.profile.groupPath).filter(Boolean)), entries: [], invalid: [] }, mode); }
+      try { prepared = await this.applyImportPlan({ ...plan, timestampSettings: plan.entries.length ? undefined : plan.timestampSettings, groupPaths: (plan.groupPaths || []).concat(plan.entries.map(entry => entry.profile.groupPath).filter(Boolean)), entries: [], invalid: [] }, mode); }
       catch (error) {
         plan.entries.forEach(entry => { report.results.push({ index: entry.index, name: entry.profile.name, sourceFile: entry.sourceFile || '', status: 'failed', reason: this.t('目录准备失败：') + String(this.t(error.message) || error) }); report.failedEntries.push(entry); });
         if (!plan.entries.length) report.results.push({ name: this.t('目录结构'), status: 'failed', reason: String(this.t(error.message) || error) });
@@ -654,6 +656,16 @@
     return this.windowNumbers.get(tab) || 1;
   }
 
+  tabNavigationNumber(tab) {
+    const item=this.getOpenTabs().find(entry=>entry.tab===tab),index=item?this.appService.tabs.indexOf(item.top):-1;
+    return index>=0?index+1:this.windowNumber(tab);
+  }
+
+  tabNavigationTitle(item) {
+    const tab=item.tab,top=item.top||tab;
+    return top.displayTitle||top.title||tab.displayTitle||tab.title||this.profileName(tab.profile);
+  }
+
   tabLogInfo(tab) {
     return this.logger && typeof this.logger.describeTab === 'function' ? this.logger.describeTab(tab) : null;
   }
@@ -697,7 +709,7 @@
       this.profileWindowClickTimer=null;if(this.destroyed)return;
       const row=Array.from(this.getRoot()?.querySelectorAll('.tsm2-profile')||[]).find(n=>n.dataset.profileId===String(profile.id));
       if(row)this.toggleProfileWindowRows(profile,row);
-    },500);
+    },this.doubleClickDelay||500);
   }
   toggleProfileWindowRows(profile,row) {
     const id=String(profile.id),items=this.connectionMap?.get(id)||[];if(!items.length)return;
@@ -717,15 +729,15 @@
   }
   async runWindowConnectionAction(item,action) {
     if(!this.getOpenTabs().some(x=>x.tab===item.tab))throw Error(this.t('该终端窗口已关闭。'));
-    this.windowConnectionBusy||=new WeakSet();const tab=item.tab;if(this.windowConnectionBusy.has(tab))return;this.windowConnectionBusy.add(tab);
+    this.windowConnectionBusy||=new WeakSet();const tab=item.tab;if(this.windowConnectionBusy.has(tab))return;this.windowConnectionBusy.add(tab);this.reconnectErrors?.delete(tab);this.renderDisconnectAlert?.();
     try{
-      if(action==='reconnect'){if(typeof tab.reconnect!=='function')throw Error(this.t('此窗口不支持重新连接'));await tab.reconnect();}
+      if(action==='reconnect'){const reconnect=this.reconnectMethodForTab(tab);if(!reconnect)throw Error(this.t('此窗口不支持重新连接'));try{await reconnect();if(!await this.waitForSessionOpen(tab))this.reconnectErrors?.set(tab,'连接未建立');}catch(error){this.reconnectErrors?.set(tab,String(error?.message||error));throw error;}}
       else if(action==='close'){
         if(tab.effectivelyPinned)throw Error(this.t('请先取消固定此窗口'));
         if(item.top===tab)await this.appService.closeTab(tab,true);
         else {if(typeof tab.canClose==='function'&&!await tab.canClose())return;await tab.destroy();}
       }
-    }finally{this.windowConnectionBusy.delete(tab);this.refreshConnections(false);this.refreshSearchTree();}
+    }finally{this.windowConnectionBusy.delete(tab);this.refreshConnections(false);this.refreshSearchTree();this.renderDisconnectAlert?.();}
   }
   renderWindowRow(container, item) {
     const tab = item.tab, info = this.tabLogInfo(tab);
@@ -744,7 +756,7 @@
     const toggle = this.createButton(info && info.recording ? this.t('停止') : this.t('记录'), this.t('控制此窗口日志'), () => this.runWindowLogAction(tab, info && info.recording ? 'stop' : info && info.lastOutputPath ? 'resume' : 'start'), 'tsm2-window-link');
     toggle.disabled = !info || !!info.stopping || !!(this.logBusy && this.logBusy.has(info.sessionKey));
     const view = this.createButton(this.t('查看'), this.t('查看此窗口最近日志'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-window-link'); view.disabled = !info || !(info.outputPath || info.lastOutputPath);
-    const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-window-link');const close=this.createButton(this.t('关闭'),this.t('关闭此窗口'),()=>this.runWindowConnectionAction(item,'close'),'tsm2-window-link');reconnect.disabled=typeof tab.reconnect!=='function'||!!this.windowConnectionBusy?.has(tab);close.disabled=!!this.windowConnectionBusy?.has(tab);actions.append(toggle, view, reconnect, close); bottom.append(time, actions); row.append(top, address, bottom);
+    const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-window-link');const close=this.createButton(this.t('关闭'),this.t('关闭此窗口'),()=>this.runWindowConnectionAction(item,'close'),'tsm2-window-link');reconnect.disabled=!this.reconnectMethodForTab(tab)||!!this.windowConnectionBusy?.has(tab);close.disabled=!!this.windowConnectionBusy?.has(tab);actions.append(toggle, view, reconnect, close); bottom.append(time, actions); row.append(top, address, bottom);
     row.addEventListener('click', event => { if (!event.target.closest('button')) this.focusWindow(item); });
     container.appendChild(row);
   }

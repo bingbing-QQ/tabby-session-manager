@@ -1,6 +1,6 @@
 # Security policy / 安全问题
 
-当前发布准备版本：4.0.0；稳定回退版本：3.6.0。已确认的宿主范围为 Windows + Tabby 1.0.238；未承诺所有未来版本兼容。
+当前维护版本：4.1.5。目标宿主范围为 Windows + Tabby 1.0.238；未承诺所有未来版本兼容。
 
 不要将密码、私钥、令牌、完整配置或未经脱敏的日志放入公开 Issue。普通错误可使用 Bug 模板。
 
@@ -8,7 +8,7 @@
 
 范围包括：路径越界、非预期秘密泄露、错误覆盖文件、凭据误删和异常外部命令执行。不保证即时响应或提供服务等级协议。
 
-Maintained version: 3.6.x. Do not disclose secrets in public issues. Use GitHub private vulnerability reporting if enabled by the maintainer; otherwise request a private contact channel without posting exploit details. No response-time guarantee is offered.
+Maintained release: 4.1.5 for Windows and Tabby 1.0.238. Do not disclose secrets in public issues. Use GitHub private vulnerability reporting if enabled by the maintainer; otherwise request a private contact channel without posting exploit details. No response-time guarantee is offered.
 
 
 

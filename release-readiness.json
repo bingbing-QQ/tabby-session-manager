@@ -1,10 +1,14 @@
 {
-  "version": "4.1.2",
+  "version": "4.1.5",
   "channel": "latest",
   "published": false,
-  "localCandidate": "4.1.2-local.2",
+  "localCandidate": "4.1.5-beta.6",
+  "localCandidatePackage": "artifacts/accepted-candidate/tabby-session-manager-4.1.5-beta.6.tgz",
+  "localCandidatePackageSha256": "da7b4c1a9835d4309109bbc989ab5eb504ca17506aa1d222cbf59bbccc7bc846",
   "maintainerReportedNativeAcceptance": true,
-  "acceptanceSource": "User confirmed test build and requested formal release",
+  "independentNativeAutomation": false,
+  "acceptanceSource": "On 2026-12-15 the maintainer explicitly confirmed they had used the installed 4.1.5-beta.6 in Tabby and accepted it.",
+  "promotionReason": "Promote the tested and accepted 4.1.5-beta.6 to 4.1.5 with only runtime version labels changed.",
   "targetHost": "Windows / Tabby 1.0.238",
-  "independentNativeAutomation": false
+  "baselineVersion": "4.1.4"
 }

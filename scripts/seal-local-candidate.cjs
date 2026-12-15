@@ -1,0 +1,11 @@
+'use strict';
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{NORMALIZATION,rawHashes,semanticHashes}=require('./runtime-semantics.cjs');
+const root=path.resolve(__dirname,'..'),read=name=>JSON.parse(fs.readFileSync(path.join(root,name),'utf8')),write=(name,value)=>fs.writeFileSync(path.join(root,name),JSON.stringify(value,null,2)+'\n');
+const pkg=read('package.json'),ready=read('release-readiness.json');
+assert(pkg.version.includes('-'),'candidate:seal is only for prerelease builds');assert.notEqual(pkg.publishConfig.tag,'latest');assert.equal(ready.version,pkg.version);assert.equal(ready.localCandidate,pkg.version);assert.equal(ready.maintainerReportedNativeAcceptance,false);
+const files=rawHashes(root),semantic=semanticHashes(root,pkg.version);
+write('runtime-integrity.json',{version:pkg.version,algorithm:'sha256',status:'local-candidate;not-published',files});
+write('verified-candidate.json',{version:pkg.version,tag:pkg.publishConfig.tag,source:'automated local candidate runtime baseline; native acceptance is recorded separately in release-readiness.json',semanticNormalization:NORMALIZATION,rawFiles:files,files:semantic});
+write('stable-publication.json',{version:pkg.version,expectedAccount:'bingbing77',registry:pkg.publishConfig.registry,accountVerified:false,ownershipVerified:false,versionAvailabilityVerified:false,latestVersionVerified:false,packageChecked:false,isolatedInstallChecked:false,checkedAt:null});
+require('./release-state.cjs').validate(root);
+console.log('SEALED local candidate '+pkg.version+' on npm tag '+pkg.publishConfig.tag+'; native acceptance and stable publication remain false.');

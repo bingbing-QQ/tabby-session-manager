@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),runNpm=require('./npm-runner.cjs'),{validate}=require('./release-state.cjs'),{resolveContainedFile}=require('./npm-tarball.cjs'),{assertTargetAhead}=require('./registry-policy.cjs'),{verifyPublishedVersion}=require('./verify-published-version.cjs');
+const root=path.resolve(__dirname,'..'),p=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')),proof=JSON.parse(fs.readFileSync(path.join(root,'stable-publication.json'),'utf8')),registry='https://registry.npmjs.org/',cache=path.join(root,'artifacts','npm-cache');
+function npm(args,options){const result=runNpm([...args,'--registry='+registry,'--cache='+cache,'--update-notifier=false'],root,options);if(result.error)throw result.error;return result;}
+function ok(result,label){if(result.status!==0)throw Error(label+'\n'+(result.stdout||'')+'\n'+(result.stderr||''));return result.stdout||'';}
+let uploadAccepted=false;
+(async()=>{try{
+ const confirmIndex=process.argv.indexOf('--confirm'),confirmed=confirmIndex>=0?process.argv[confirmIndex+1]:'';assert.equal(confirmed,p.version,'Explicit confirmation required: npm.cmd run release:publish -- --confirm '+p.version);validate(root,true);const tarball=resolveContainedFile(root,proof.tarballPath,'artifacts/npm-release','Release tarball');
+ assert.equal(ok(npm(['whoami']),'npm login required').trim(),'bingbing77','Expected npm account bingbing77');const latest=JSON.parse(ok(npm(['view',p.name+'@latest','version','--json','--prefer-online']),'Latest version lookup failed'));assertTargetAhead(p.version,latest);const existing=npm(['view',p.name+'@'+p.version,'version','--json','--prefer-online']);if(existing.status===0)throw Error('Version '+p.version+' already exists. Do not publish it again.');let absent;try{absent=JSON.parse(existing.stdout);}catch{}assert.equal(absent?.error?.code,'E404','Cannot confirm unpublished version; aborting');validate(root,true);
+ const published=npm(['publish',tarball,'--tag=latest','--access=public'],{interactive:true});ok(published,'npm publish did not complete successfully. Query tabby-session-manager@'+p.version+' before retrying; a published version must never be published again.');
+ uploadAccepted=true;
+ const verified=await verifyPublishedVersion({name:p.name,version:p.version,query:target=>npm(['view',target,'version','--json','--prefer-online','--fetch-retries=0','--fetch-timeout=15000']),onPending:({attempt,reason})=>console.log('Upload accepted; waiting for registry visibility ('+attempt+'): '+reason)});
+ if(verified.status==='pending'){console.error('PUBLISH ACCEPTED; REGISTRY VERIFICATION PENDING: '+p.name+'@'+p.version+'. '+verified.reason+'. Check the version and latest tag later using npm view. Do not run publish again.');process.exitCode=2;return;}
+ console.log('PUBLISHED AND VERIFIED: '+p.name+'@'+p.version+' is latest.');
+}catch(error){console.error((uploadAccepted?'PUBLISH ACCEPTED; VERIFICATION ERROR. Do not publish again. ':'STOP: ')+error.message);process.exitCode=1;}})();

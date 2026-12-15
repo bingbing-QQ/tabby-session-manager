@@ -4,13 +4,15 @@ function serviceFor(component){const service=controllers.get(component.config);i
 async function setGeneral(component,key,value){
  const service=serviceFor(component),state=component.config.store.sessionManager;if(!state)throw Error(component.t('Tabby 配置尚未就绪，请稍后重试。'));
  if(key==='language')return service.setLanguage(value);
- if(!['dockMode','sidebarWidth','sidebarFontSize','sessionInfoExpanded'].includes(key))throw Error('Unsupported setting');
+ if(!['dockMode','sidebarWidth','sidebarFontSize','sessionInfoExpanded','disconnectAlerts','doubleClickDelay'].includes(key))throw Error('Unsupported setting');
  if(key==='dockMode'&&!['pinned','autohide'].includes(value))throw Error('Unsupported display mode');
  if(key==='sidebarWidth')value=service.clampWidth(Number(value));
  if(key==='sidebarFontSize'){value=Number(value);if(!Number.isFinite(value))throw Error('Invalid font size');value=Math.max(11,Math.min(22,Math.round(value)));}
+  if(key==='doubleClickDelay'){value=Number(value);if(![250,350,500].includes(value))throw Error('Invalid double-click delay');}
+  if(key==='disconnectAlerts')value=!!value;
  const old=state[key];state[key]=value;
  try{await component.config.save();}catch(error){if(state[key]===value)state[key]=old;service.loadUIState();service.render();throw error;}
- service.loadUIState();service.render();component.render();
+ service.loadUIState();if(key==='disconnectAlerts'&&!value)service.closeDisconnectAlert?.();service.render();component.render();
 }
 async function setAppearance(component,options={},key){
  const service=serviceFor(component),state=component.config.store.sessionManager;
@@ -32,7 +34,9 @@ function render(component,el,button){
  heading(general,'会话面板');select('显示方式','dockMode',[['pinned','固定'],['autohide','浮动']]);
  const widthRow=el('label','asl-setting-row'),width=el('input'),widthBox=el('span','asl-width-control'),value=el('output');width.type='range';width.min='220';width.max=String(service?service.clampWidth(640):640);width.value=String(service?.sidebarWidth||state.sidebarWidth||280);width.setAttribute('aria-label',component.t('面板宽度'));value.textContent=width.value+' px';width.disabled=!service;width.addEventListener('input',()=>value.textContent=width.value+' px');change(width,()=>setGeneral(component,'sidebarWidth',width.value));widthBox.append(width,value);widthRow.append(el('span',null,component.t('面板宽度')),widthBox);general.append(widthRow);
  select('字体大小','sidebarFontSize',Array.from({length:12},(_,i)=>[String(i+11),String(i+11)+' px']));
- select('会话信息','sessionInfoExpanded',[['false','折叠'],['true','展开']]);
+  select('会话信息','sessionInfoExpanded',[['false','折叠'],['true','展开']]);
+  const alertRow=el('div','asl-setting-row asl-alert-setting'),alertButton=el('button','asl-switch');alertButton.type='button';alertButton.setAttribute('role','switch');alertButton.setAttribute('aria-label',component.t('会话断开提醒'));alertButton.setAttribute('aria-checked',String(state.disconnectAlerts===true));alertButton.disabled=!service;alertButton.addEventListener('click',async()=>{if(alertButton.disabled)return;alertButton.disabled=true;try{await pending(()=>setGeneral(component,'disconnectAlerts',state.disconnectAlerts!==true));component.settingsError='';component.render();}catch(error){showError(error);}finally{alertButton.disabled=false;}});alertRow.append(el('span',null,component.t('会话断开提醒')),alertButton);general.append(alertRow);
+  select('双击识别延迟','doubleClickDelay',[['250','250 ms'],['350','350 ms'],['500','500 ms']]);
  heading(appearance,'风格主题');const grid=el('div','asl-theme-grid');for(const [key,palette]of Object.entries(palettes)){
   const choice=button('',()=>pending(()=>setAppearance(component,{},key)),'asl-theme-choice');choice.disabled=!service;choice.setAttribute('aria-pressed',String((state.themePreset||'nocturneGlass')===key));choice.setAttribute('aria-label',component.t(palette.label));
   const swatch=el('span','asl-theme-swatch');swatch.style.background=palette.scene||palette.a;swatch.style.color=palette.fg;swatch.append(el('span',null,'Aa'));swatch.setAttribute('aria-hidden','true');
