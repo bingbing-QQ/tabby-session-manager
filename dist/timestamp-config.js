@@ -3,6 +3,14 @@
 const writes = new WeakMap();
 const TIMESTAMP_KEYS = ['timestampEnabled', 'timestampFormat', 'timestampCustomFormat', 'profileTimestamps'];
 
+// Tabby saves the whole store. A second save must not persist the first
+// request's tentative settings before its rollback has had a chance to run.
+function queueConfigSave(config, run) {
+  const pending = (writes.get(config) || Promise.resolve()).then(run, run);
+  writes.set(config, pending.catch(() => {}));
+  return pending;
+}
+
 // Settings UI and backup restore share one queue. The recorder sees the last
 // committed snapshot while a config save is in flight, including on failure.
 function saveTimestampSettings(config, update) {
@@ -33,9 +41,7 @@ function saveTimestampSettings(config, update) {
     }
     return true;
   };
-  const pending = (writes.get(config) || Promise.resolve()).then(run, run);
-  writes.set(config, pending.catch(() => {}));
-  return pending;
+  return queueConfigSave(config, run);
 }
 
-module.exports = {saveTimestampSettings, TIMESTAMP_KEYS};
+module.exports = {saveTimestampSettings, TIMESTAMP_KEYS, queueConfigSave};

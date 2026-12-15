@@ -131,12 +131,19 @@
     if(!String(profile?.options?.user||'').trim())return {ok:false,code:'USERNAME_REQUIRED'};await this.passwordStorage.savePassword(profile,password);return {ok:true};
   }
   async writeProfile(profile,isNew=false,original=null) {
-    // Serialize writes to this profile only. A failed earlier save must not
-    // roll back an equal value that a later save has already committed.
-    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);this.profileWriteQueues||=new Map();
+    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);
     const run=async()=>{if(original)await this.checkEditConflict(draft,original);return this.commitProfileWrite(draft,isNew);};
-    const pending=(this.profileWriteQueues.get(key)||Promise.resolve()).then(run,run);this.profileWriteQueues.set(key,pending);
-    try{return await pending;}finally{if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
+    return this.queueProfileWrites([key],run);
+  }
+  async queueProfileWrites(keys,run) {
+    // Reserve the whole set synchronously. A failed save must finish rollback
+    // before a later edit to the same profile can commit an equal value.
+    this.profileWriteQueues||=new Map();
+    const prior=new Set(keys.map(key=>this.profileWriteQueues.get(key)).filter(Boolean));
+    const pending=Promise.allSettled(prior).then(run);
+    for(const key of keys)this.profileWriteQueues.set(key,pending);
+    try{return await pending;}
+    finally{for(const key of keys)if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
   }
   async commitProfileWrite(profile,isNew=false) {
     const svc=this.profilesService,op=isNew?svc?.newProfile:svc?.writeProfile,previous=this.profileById(profile.id);
@@ -155,7 +162,9 @@
     }
   }
   profileWriteRollback(original,draft) {
-    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+    // Snapshots are JSON. A live group set to undefined (move to root) is
+    // equivalent to the omitted property in its serialized draft.
+    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key)&&object[key]!==undefined;
     const capture=(value,at=[])=>{if(!value||typeof value!=='object')return;references.set(JSON.stringify(at),value);for(const key of Object.keys(value))capture(value[key],at.concat(key));};capture(original);
     const same=(left,right)=>this.fingerprint(left)===this.fingerprint(right),record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
     const restore=(value,at)=>{if(!value||typeof value!=='object')return value;const target=references.get(JSON.stringify(at))||(Array.isArray(value)?[]:{});for(const key of Object.keys(target))delete target[key];if(Array.isArray(target))target.length=value.length;for(const key of Object.keys(value))target[key]=restore(value[key],at.concat(key));return target;};

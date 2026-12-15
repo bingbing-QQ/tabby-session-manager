@@ -1,4 +1,4 @@
-/* Tabby Session Suite 4.1.6-beta.2: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
+/* Tabby Session Suite 4.1.6-beta.3: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
 'use strict';
 const core=require('tabby-core'),coreAngular=require('@angular/core'),common=require('@angular/common');
 const loggerModule=require('./logging'),suiteI18n=require('./i18n'),forwardCheckUI=require('./forward-check-ui');
@@ -157,6 +157,7 @@ class SessionManagerService {
     }
     if (!(request && request.confirmed) && this.productionRequired(profile) && !await this.confirm(this.t('生产会话连接确认'), this.connectionSummary(profile) + this.t('\n请确认目标环境及登录用户。'), this.t('确认连接'))) return null;
     if (this.fingerprint(this.profileById(profile.id)) + this.connectionTargetKey(this.profileById(profile.id)) !== expected) throw new Error(this.t('确认期间会话发生变化，请重新连接。'));
+    profile = this.profileForTabby(profile);
     this.activeProfileId = String(profile.id); this.render();
     try {
       const opened = await this.runInZone(async () => {
@@ -213,9 +214,20 @@ class SessionManagerService {
   serialDevice(options) {
     // Tabby stores a device name in port. Older fallback edits may use device.
     for (const value of [options?.port, options?.device]) {
-      if (typeof value === 'string' && value.trim()) return value;
+      if (typeof value === 'string' && value.trim() && !/^\d+$/.test(value.trim())) return value;
     }
     return '';
+  }
+
+  profileForTabby(profile) {
+    // Resolve legacy device names before Tabby applies a default port. Only
+    // an explicit editor save should migrate the stored profile.
+    if (profile.type !== 'serial' || !profile.options?.device) return profile;
+    const port = this.serialDevice(profile.options);
+    if (!port) return profile;
+    const options = { ...profile.options, port };
+    delete options.device;
+    return { ...profile, options };
   }
 
   safeBackupOptions(type, options) {
@@ -478,6 +490,7 @@ class SessionManagerService {
   }
 
   effectiveConnectionOptions(profile) {
+    profile = this.profileForTabby(profile);
     if (this.profilesService && typeof this.profilesService.getConfigProxyForProfile === 'function') {
       try { return this.profilesService.getConfigProxyForProfile(profile).options || {}; }
       catch (error) { this.log(this.t('读取继承连接参数失败'), error); }
@@ -646,6 +659,7 @@ class SessionManagerService {
 
   async applyBulkEdits(ids, patch) {
     if (this.bulkEditInProgress) throw new Error(this.t('已有批量修改正在处理。'));
+    patch = { ...patch };
     if (patch.port && (!Number.isInteger(Number(patch.port)) || Number(patch.port) < 1 || Number(patch.port) > 65535)) throw new Error(this.t('端口必须是 1–65535 的整数。'));
     if (patch.group && !this.liveGroups().some(group => String(group.id) === String(patch.group))) throw new Error(this.t('目标目录已不存在。'));
     if (!Object.prototype.hasOwnProperty.call(patch, 'group') && !patch.user && !patch.port) throw new Error(this.t('请填写要修改的用户名或端口。'));
@@ -654,28 +668,40 @@ class SessionManagerService {
     const snapshots = originals.map(profile => this.clone(profile));
     const affected = snapshots.filter(profile => Object.prototype.hasOwnProperty.call(patch, 'group') || ['ssh', 'telnet'].includes(profile.type));
     if (!affected.length) throw new Error(this.t('没有可修改的 SSH/Telnet 会话。'));
-    if (!await this.confirm(this.t('确认批量修改'), this.t('将修改 ') + affected.length + this.t(' 个会话。') + (patch.user ? this.t('\n用户名：') + patch.user : '') + (patch.port ? this.t('\n端口：') + patch.port : '') + (Object.prototype.hasOwnProperty.call(patch, 'group') ? this.t('\n目标：') + (this.displayGroup(patch.group) || this.t('根目录')) : ''), this.t('确认修改'))) return;
+    this.bulkEditInProgress = true;
+    try {
+      if (!await this.confirm(this.t('确认批量修改'), this.t('将修改 ') + affected.length + this.t(' 个会话。') + (patch.user ? this.t('\n用户名：') + patch.user : '') + (patch.port ? this.t('\n端口：') + patch.port : '') + (Object.prototype.hasOwnProperty.call(patch, 'group') ? this.t('\n目标：') + (this.displayGroup(patch.group) || this.t('根目录')) : ''), this.t('确认修改'))) return;
+      await this.queueProfileWrites(affected.map(profile => String(profile.id)), () => this.commitBulkEdits(affected, patch));
+      await this.refreshAndRender(); this.notify(this.t('已修改 ') + affected.length + this.t(' 个会话。'), 'info');
+    } finally { this.bulkEditInProgress = false; }
+  }
+
+  async commitBulkEdits(affected, patch) {
     if (affected.some(profile => this.fingerprint(this.profileById(profile.id)) !== this.fingerprint(profile))) throw new Error(this.t('会话在预览期间已被修改，请重新操作。'));
-    this.bulkEditInProgress = true; const written = [];
+    const rollbacks = [];
     try {
       for (const profile of affected) {
-        if (this.fingerprint(this.profileById(profile.id)) !== this.fingerprint(profile)) throw new Error(this.t('批量处理期间会话发生变化，已停止继续修改。'));
+        if (patch.group && !this.liveGroups().some(group => String(group.id) === String(patch.group))) throw new Error(this.t('目标目录已不存在。'));
+        const current = this.profileById(profile.id);
+        if (this.fingerprint(current) !== this.fingerprint(profile)) throw new Error(this.t('批量处理期间会话发生变化，已停止继续修改。'));
         const next = this.clone(profile); next.options = next.options || {};
         if (Object.prototype.hasOwnProperty.call(patch, 'group')) next.group = patch.group || undefined;
         if (['ssh', 'telnet'].includes(next.type)) {
           if (patch.user) next.options.user = patch.user;
           if (patch.port) next.options.port = Number(patch.port);
         }
-        written.push({ before: profile, after: this.clone(next) });
+        rollbacks.push(this.profileWriteRollback(current, next));
         if (this.profilesService && typeof this.profilesService.writeProfile === 'function') await this.profilesService.writeProfile(next);
-        else { const index = this.liveProfiles().findIndex(item => item.id === next.id); this.config.store.profiles[index] = next; }
+        else Object.assign(current, next);
       }
-      await this.saveFeatureState(); await this.refreshAndRender(); this.notify(this.t('已修改 ') + affected.length + this.t(' 个会话。'), 'info');
+      await this.saveFeatureState();
     } catch (error) {
-      written.forEach(item => { const index = this.liveProfiles().findIndex(profile => profile.id === item.before.id); if (index >= 0 && this.fingerprint(this.liveProfiles()[index]) === this.fingerprint(item.after)) this.config.store.profiles[index] = item.before; });
-      try { await this.saveFeatureState(); } catch (rollbackError) { this.log(this.t('批量修改回滚失败'), rollbackError); }
+      for (const rollback of rollbacks.reverse()) rollback();
+      if (rollbacks.length) {
+        try { await this.saveFeatureState(); } catch (rollbackError) { this.log(this.t('批量修改回滚失败'), rollbackError); }
+      }
       throw error;
-    } finally { this.bulkEditInProgress = false; }
+    }
   }
 
   async waitForOpenedTab(tab, timeout) {
@@ -691,18 +717,28 @@ class SessionManagerService {
 
   async runBulkConnect(ids, concurrency, control, onProgress) {
     if (this.bulkConnectInProgress) throw new Error(this.t('已有批量连接正在进行。'));
+    this.bulkConnectInProgress = true;
+    try { return await this.previewAndConnectProfiles(ids, concurrency, control, onProgress); }
+    finally { this.bulkConnectInProgress = false; }
+  }
+
+  async previewAndConnectProfiles(ids, concurrency, control, onProgress) {
     const profiles = ids.map(id => this.profileById(id)).map(profile => profile && this.clone(profile));
     if (profiles.some(profile => !profile)) throw new Error(this.t('部分会话已被删除，请重新选择。'));
     const targets = new Map(profiles.map(profile => [String(profile.id), this.connectionTargetKey(profile)]));
     const protectedProfiles = profiles.filter(profile => this.productionRequired(profile));
     if (protectedProfiles.length && !await this.confirm(this.t('生产会话连接确认'), this.t('本批包含 ') + protectedProfiles.length + this.t(' 个需要确认的会话：\n') + protectedProfiles.map(profile => this.connectionSummary(profile)).join('\n'), this.t('确认连接'))) return [];
-    this.bulkConnectInProgress = true; let cursor = 0; const results = [];
+    const confirmedIds = new Set(protectedProfiles.map(profile => String(profile.id)));
+    let cursor = 0; const results = [];
     const worker = async () => {
       while (cursor < profiles.length && !control.stopped && !this.destroyed) {
         const profile = profiles[cursor++];
         try {
-          if (this.fingerprint(this.profileById(profile.id)) !== this.fingerprint(profile) || this.connectionTargetKey(profile) !== targets.get(String(profile.id))) throw new Error(this.t('会话在连接预览后已修改，请重新确认。'));
-          const opened = await this.openProfile(profile, { confirmed: true, throwOnFailure: true }); const status = await this.waitForOpenedTab(opened, 30000); results.push({ name: profile.name, status });
+          const live = this.profileById(profile.id), confirmed = confirmedIds.has(String(profile.id));
+          // The protection flag is stored separately from the profile. A new
+          // protected target must not inherit another item's confirmation.
+          if (this.fingerprint(live) !== this.fingerprint(profile) || this.connectionTargetKey(live) !== targets.get(String(profile.id)) || (this.productionRequired(live) && !confirmed)) throw new Error(this.t('会话在连接预览后已修改，请重新确认。'));
+          const opened = await this.openProfile(profile, { confirmed, throwOnFailure: true }); const status = await this.waitForOpenedTab(opened, 30000); results.push({ name: profile.name, status });
           if (status === 'pending' || status === 'opened' && ['ssh', 'telnet'].includes(profile.type)) { control.stopped = true; control.reason = this.t('存在连接待确认的窗口，已停止后续任务。'); }
         }
         catch (error) { results.push({ name: profile.name, status: 'failed', message: String(this.t(error.message) || error) }); }
@@ -710,8 +746,8 @@ class SessionManagerService {
         await new Promise(resolve => setTimeout(resolve, 200));
       }
     };
-    try { await Promise.all(Array.from({ length: Math.max(1, Math.min(5, concurrency)) }, worker)); return results; }
-    finally { this.bulkConnectInProgress = false; }
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(5, concurrency)) }, worker));
+    return results;
   }
 
   async showBulkConnectProgress(ids, concurrency) {
@@ -1139,12 +1175,19 @@ class SessionManagerService {
     if(!String(profile?.options?.user||'').trim())return {ok:false,code:'USERNAME_REQUIRED'};await this.passwordStorage.savePassword(profile,password);return {ok:true};
   }
   async writeProfile(profile,isNew=false,original=null) {
-    // Serialize writes to this profile only. A failed earlier save must not
-    // roll back an equal value that a later save has already committed.
-    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);this.profileWriteQueues||=new Map();
+    const key=isNew?profile:String(profile.id),draft=isNew?profile:this.clone(profile);
     const run=async()=>{if(original)await this.checkEditConflict(draft,original);return this.commitProfileWrite(draft,isNew);};
-    const pending=(this.profileWriteQueues.get(key)||Promise.resolve()).then(run,run);this.profileWriteQueues.set(key,pending);
-    try{return await pending;}finally{if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
+    return this.queueProfileWrites([key],run);
+  }
+  async queueProfileWrites(keys,run) {
+    // Reserve the whole set synchronously. A failed save must finish rollback
+    // before a later edit to the same profile can commit an equal value.
+    this.profileWriteQueues||=new Map();
+    const prior=new Set(keys.map(key=>this.profileWriteQueues.get(key)).filter(Boolean));
+    const pending=Promise.allSettled(prior).then(run);
+    for(const key of keys)this.profileWriteQueues.set(key,pending);
+    try{return await pending;}
+    finally{for(const key of keys)if(this.profileWriteQueues.get(key)===pending)this.profileWriteQueues.delete(key);}
   }
   async commitProfileWrite(profile,isNew=false) {
     const svc=this.profilesService,op=isNew?svc?.newProfile:svc?.writeProfile,previous=this.profileById(profile.id);
@@ -1163,7 +1206,9 @@ class SessionManagerService {
     }
   }
   profileWriteRollback(original,draft) {
-    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+    // Snapshots are JSON. A live group set to undefined (move to root) is
+    // equivalent to the omitted property in its serialized draft.
+    const before=this.clone(original),written=this.clone(draft),id=String(original.id),references=new Map(),own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key)&&object[key]!==undefined;
     const capture=(value,at=[])=>{if(!value||typeof value!=='object')return;references.set(JSON.stringify(at),value);for(const key of Object.keys(value))capture(value[key],at.concat(key));};capture(original);
     const same=(left,right)=>this.fingerprint(left)===this.fingerprint(right),record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
     const restore=(value,at)=>{if(!value||typeof value!=='object')return value;const target=references.get(JSON.stringify(at))||(Array.isArray(value)?[]:{});for(const key of Object.keys(target))delete target[key];if(Array.isArray(target))target.length=value.length;for(const key of Object.keys(value))target[key]=restore(value[key],at.concat(key));return target;};
@@ -1421,7 +1466,20 @@ class SessionManagerService {
   }
   showProfileMenu(x,y,p) {return this.showMenu(x,y,[{label:this.t('连接'),action:()=>this.openProfile(p)},{label:this.t('编辑会话'),action:()=>this.editProfile(p)},{label:this.t('重命名会话'),action:()=>this.renameProfile(p)},{label:this.t(this.isFavorite(p.id)?'取消收藏':'收藏并置顶'),action:()=>this.toggleFavorite(p)},{label:this.t(this.productionRequired(p)?'关闭生产连接确认':'开启生产连接确认'),action:()=>this.toggleProduction(p)},{label:this.t('端口配置'),children:()=>this.getPortConfigMenuItems(p)},{label:this.t('会话日志'),children:()=>this.getProfileLogMenuItems(p)},{label:this.t('移动会话'),action:()=>this.showMoveProfileDialog(p)},{label:this.t('复制会话'),action:()=>this.cloneProfile(p)},this.viewMode==='recent'?{label:this.t('移除最近记录'),action:()=>this.removeRecentConnection(p.id)}:{label:this.t('删除会话'),danger:true,action:()=>this.deleteProfile(p)}]);}
   showFolderMenu(x,y,node) {return this.showMenu(x,y,[{label:this.t('新建会话'),action:()=>this.createNativeProfile(node.groupId||node.path||'')},{label:this.t('新建子分组'),action:()=>this.showGroupDialog(node)},{label:this.t('移动目录'),disabled:!node.group,action:()=>this.showMoveGroupDialog(node.group)},{label:this.t('重命名分组'),disabled:!node.group,action:()=>this.renameGroup(node.group)},{label:this.t('删除分组及会话'),danger:true,disabled:!node.group,action:()=>this.deleteGroup(node.group)}]);}
-  async editProfile(profile,draft) {const live=this.clone(this.profileById(profile.id)||profile),provider=this.profilesService?.providerForProfile?.(live);if(!provider||!this.ngbModal||!tabbySettings?.EditProfileModalComponent)return this.showProfileDialog(draft||live,live.group||'');let modal;try{modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});}catch{return this.showProfileDialog(draft||live,live.group||'');}Object.assign(modal.componentInstance,{partialProfile:this.clone(draft||live),profileProvider:provider});const result=await modal.result.catch(()=>null);if(!result)return this.refreshAndRender();try{result.type=provider.id;await this.guardedWriteProfile(result,live);await this.refreshAndRender();}catch(error){this.showEditDraftRecovery(result,live,error);}}
+  async editProfile(profile,draft) {
+    const live=this.clone(this.profileById(profile.id)||profile);
+    const candidate=this.profileForTabby(this.clone(draft||live));
+    const provider=this.profilesService?.providerForProfile?.(candidate);
+    if(!provider||!this.ngbModal||!tabbySettings?.EditProfileModalComponent)return this.showProfileDialog(draft||live,live.group||'');
+    let modal;
+    try{modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});}
+    catch{return this.showProfileDialog(draft||live,live.group||'');}
+    Object.assign(modal.componentInstance,{partialProfile:candidate,profileProvider:provider});
+    const result=await modal.result.catch(()=>null);
+    if(!result)return this.refreshAndRender();
+    try{result.type=provider.id;await this.guardedWriteProfile(result,live);await this.refreshAndRender();}
+    catch(error){this.showEditDraftRecovery(result,live,error);}
+  }
   createProfileGroupPicker(value) {const options=this.profileGroupChoices(),input=this.input('text',this.displayGroup(value)),list=this._el('datalist');list.id=this.makeId('groups');options.forEach(o=>{const e=this._el('option');e.value=o.label;list.append(e);});input.setAttribute('list',list.id);return {input,list,options,initialText:input.value};}
   resolveProfileGroupPicker(value,picker,original='') {const text=String(value||'').trim();if(!text)return '';if(text===picker.initialText)return original;const match=picker.options.find(o=>o.label===text);return match?match.value:text;}
   showMoveDestinationDialog(title,subject,current,choices,onMove) {const ref=this._dialog(title);ref.body.append(this._el('p',null,subject));const dest=this.addField(ref.body,this.t('目标目录'),this.select(choices,current));ref.footer.prepend(this.createButton(this.t('移动'),this.t('确认移动'),async()=>{await onMove(dest.value);ref.overlay.remove();await this.refreshAndRender();},'tsm2-primary'));return ref;}
@@ -1455,7 +1513,7 @@ class SessionManagerService {
       const provider=this.profilesService.providerForProfile(candidate);
       if(!provider)throw Error(this.t('无法打开 Tabby 原生会话编辑器。'));
       const modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});
-      Object.assign(modal.componentInstance,{partialProfile:this.clone(candidate),profileProvider:provider});
+      Object.assign(modal.componentInstance,{partialProfile:this.profileForTabby(this.clone(candidate)),profileProvider:provider});
       const result=await modal.result.catch(()=>null);
       if(!result)return;
       result.type=provider.id;delete result.id;result.isBuiltin=false;result.isTemplate=false;

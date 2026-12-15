@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 4.1.6-beta.2 本地安装 / Local installation
+## 4.1.6-beta.3 本地安装 / Local installation
 
 本测试版尚未公开发布。使用 Tabby 的“打开插件目录”确认实际用户插件根目录，便携或自定义安装的路径可能不同。完全退出 Tabby，备份配置、插件目录和日志目录映射。避免重复加载旧内置副本或独立日志插件。在实际插件根目录运行对应系统的命令，替换为安装包的实际路径。
 
@@ -10,12 +10,12 @@ This beta has not been publicly released. Use Tabby's Open Plugins Folder action
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.2.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.3.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 重新打开 Tabby，在 **设置 → 会话管理套件 → 日志** 检查默认目录和各会话目录。跨系统同步时，重新选择当前系统无法识别的路径。详见[时间戳设置](TIMESTAMPS.md)和[兼容说明](COMPATIBILITY.md)。

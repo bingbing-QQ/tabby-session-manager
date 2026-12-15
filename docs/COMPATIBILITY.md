@@ -1,12 +1,14 @@
 # 兼容与验证 / Compatibility
 
-## 4.1.6-beta.2
+## 4.1.6-beta.3
 
-本测试版面向 Windows、macOS 和 Linux，尚未公开发布。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
+本测试版尚未正式发布。Windows 是主要验收平台，macOS 和 Linux 暂为实验性支持。[三系统自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform)覆盖构建、隔离安装、模拟界面和终端解析。原生 Tabby 桌面验收仍待完成。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
 - 端口检查保留 Windows 排除范围查询。macOS 和 Linux 可分别借助 `lsof` 和 `ss` 补充占用进程信息。工具缺失或权限不足时，仍显示可确认的本地绑定结果。
+
+日志设置保存期间，新连接使用上次保存成功的目录和自动记录选项。已经打开的日志继续写入原文件。会话 ID 及 SSH 用户名区分大小写。如果旧目录映射存在歧义，请在日志设置中重新选择该会话的目录。单会话“关闭自动日志”的优先级高于目录和默认开关。
 
 配置目录优先采用有效的绝对路径 `TABBY_CONFIG_DIRECTORY`。未指定时，日志备用映射文件 `tabby-session-log-manager.json` 使用下表中的目录。插件目录请以 Tabby 实际打开的位置为准。
 
@@ -18,11 +20,13 @@
 
 标准配置兼容主目录中的旧映射，独立自定义配置目录不读取该旧文件。Windows 支持带盘符的绝对路径和 UNC 路径，macOS 与 Linux 使用以单个 `/` 开头的绝对路径。跨系统复制配置不会转换盘符或设备名。串口需要本机有对应设备及访问权限。
 
-This unpublished beta targets Windows, macOS and Linux. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
+This beta targets Windows for native acceptance. Support for macOS and Linux is experimental. [Automated desktop checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/workflows/verify.yml?query=branch%3Acodex%2Fcross-platform) cover builds, isolated installs, simulated UI and terminal parsing. Native Tabby acceptance is pending.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
 - Windows retains excluded port checks. On macOS and Linux, `lsof` and `ss` respectively can identify local port owners. Available bind results remain visible if tools or permissions are missing.
+
+While a save is pending, new connections use the last saved directory and automatic logging preferences. Existing logs stay in their original files. Profile IDs and SSH usernames are case-sensitive. Reselect the directory if a legacy mapping is ambiguous. Disabling automatic logging for a profile overrides its directory and the global default.
 
 An absolute `TABBY_CONFIG_DIRECTORY` overrides the standard mapping folder above. Standard installations retain support for the legacy home mapping. Separate custom directories skip that file. Use Windows drive or UNC paths on Windows, and absolute paths starting with a single `/` on macOS and Linux. Device names and drive letters are not translated when syncing. Serial access requires local hardware and permissions. Locate the plugin root through Tabby.
 

@@ -1,5 +1,17 @@
 # Changelog / 版本记录
 
+## 4.1.6-beta.3
+
+- SSH 日志目录优先按会话 ID 匹配，区分用户名大小写，防止同名会话误用旧目录。日志设置正在保存时，新窗口沿用上次保存成功的设置。
+- 旧串口配置只有 `device` 时，连接和原生编辑器使用已保存的设备名。取消编辑保留原配置。
+- 批量连接前逐项复核生产确认要求。批量保存部分失败时撤回本次字段修改，保留其他编辑。
+- 跨平台测试增加 Apple Silicon，并检查实际运行架构。
+
+- SSH log directories use the profile ID first and respect username case. New windows keep the last saved logging settings while a change is pending.
+- Opening or editing a legacy serial profile honors its saved device. Canceling the editor leaves the profile unchanged.
+- Batch connections recheck production confirmation for each target. Partial save failures roll back fields changed by the batch and preserve unrelated edits.
+- Desktop checks now include Apple Silicon and verify the runner architecture.
+
 ## 4.1.6-beta.2
 
 修复编辑框刚打开时，延迟的默认聚焦可能抢走串口设备或工作目录输入的问题。保留当前字段的焦点，关闭弹窗时尊重新窗口已经选定的输入框。新增输入内容、会话名称和保存结果检查。

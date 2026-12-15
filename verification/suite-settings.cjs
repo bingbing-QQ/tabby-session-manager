@@ -42,4 +42,47 @@ function fixture(){const state={language:'zh-CN',dockMode:'pinned',sidebarWidth:
  assert.equal(cfg.__timestampPending.timestampCustomFormat,'YYYY/MM/DD HH:mm:ss');releaseImport();await uiAfterFailedImport;
  assert.equal(cfg.profileTimestamps.failed,undefined);assert.equal(cfg.profileTimestamps.two,false);assert.equal(cfg.timestampCustomFormat,'YYYY/MM/DD HH:mm:ss');assert.equal(cfg.__timestampPending,undefined);
  console.log('PASS timestamp settings: serialized transactions, pending snapshot, non-enumerable guard, profile ID isolation, save rollback and preserved logger fields');
+ // A timestamp save must not carry a failed command-recording preference to disk,
+ // or vice versa, even when two separate views share the same Tabby config.
+ for(const timestampsFirst of [false,true]){
+  const logger={recordCommands:false,timestampEnabled:false};
+  let rejectFirst;
+  const saves=[];
+  const config={store:{autoSessionLogger:logger},save(){
+   saves.push(JSON.parse(JSON.stringify(logger)));
+   if(saves.length===1)return new Promise((resolve,reject)=>{rejectFirst=reject;});
+  }};
+  const preference=()=>new Settings(config).setLoggingPreference('recordCommands',true);
+  const timestamp=()=>saveImportedTimestamps(config,{timestampEnabled:true});
+  const [first,second]=timestampsFirst?[timestamp,preference]:[preference,timestamp];
+  const failed=assert.rejects(first(),/save interrupted/);
+  await nextTurn();
+  const later=second();
+  await nextTurn();
+  assert.equal(saves.length,1);
+  rejectFirst(Error('save interrupted'));
+  await Promise.all([failed,later]);
+  assert.equal(saves.length,2);
+  assert.deepEqual(saves[1],{recordCommands:timestampsFirst,timestampEnabled:!timestampsFirst});
+  assert.deepEqual(logger,saves[1]);
+ }
+ for(const option of ['theme','width']){
+  const f=fixture();
+  const saves=[];
+  let rejectFirst;
+  f.config.save=()=>{
+   saves.push(f.logger.recordCommands);
+   if(saves.length===1)return new Promise((resolve,reject)=>{rejectFirst=reject;});
+  };
+  const rejected=assert.rejects(new Settings(f.config).setLoggingPreference('recordCommands',true),/disk/);
+  await nextTurn();
+  const action=option==='theme'?ui.setAppearance(f.component,{},'warmFrost'):ui.setGeneral(f.component,'sidebarWidth',300);
+  await nextTurn();
+  assert.deepEqual(saves,[true]);
+  rejectFirst(Error('disk'));
+  await Promise.all([action,rejected]);
+  assert.deepEqual(saves,[true,false]);
+  f.release();
+ }
+ console.log('PASS logging preferences and timestamps cannot persist one another\'s rejected changes');
 })().catch(e=>{console.error(e);process.exitCode=1});

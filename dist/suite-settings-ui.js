@@ -1,7 +1,10 @@
 'use strict';
 const controllers=require('./settings-controller'),palettes=require('./palettes.json');
 function serviceFor(component){const service=controllers.get(component.config);if(!service)throw Error(component.t('Tabby 配置尚未就绪，请稍后重试。'));return service;}
-async function setGeneral(component,key,value){
+function setGeneral(component,key,value){
+ return require('./timestamp-config').queueConfigSave(component.config,()=>commitGeneral(component,key,value));
+}
+async function commitGeneral(component,key,value){
  const service=serviceFor(component),state=component.config.store.sessionManager;if(!state)throw Error(component.t('Tabby 配置尚未就绪，请稍后重试。'));
  if(key==='language')return service.setLanguage(value);
  if(!['dockMode','sidebarWidth','sidebarFontSize','sessionInfoExpanded','disconnectAlerts','doubleClickDelay'].includes(key))throw Error('Unsupported setting');
@@ -14,7 +17,10 @@ async function setGeneral(component,key,value){
  try{await component.config.save();}catch(error){if(state[key]===value)state[key]=old;service.loadUIState();service.render();throw error;}
  service.loadUIState();if(key==='disconnectAlerts'&&!value)service.closeDisconnectAlert?.();service.render();component.render();
 }
-async function setAppearance(component,options={},key){
+function setAppearance(component,options={},key){
+ return require('./timestamp-config').queueConfigSave(component.config,()=>commitAppearance(component,options,key));
+}
+async function commitAppearance(component,options,key){
  const service=serviceFor(component),state=component.config.store.sessionManager;
  key=key||state.themePreset||'nocturneGlass';if(!Object.hasOwn(palettes,key))throw Error('Unsupported theme');
  if(!service.hostThemeSync)throw Error(component.t('Tabby 配置尚未就绪，请稍后重试。'));

@@ -107,7 +107,20 @@
   }
   showProfileMenu(x,y,p) {return this.showMenu(x,y,[{label:this.t('连接'),action:()=>this.openProfile(p)},{label:this.t('编辑会话'),action:()=>this.editProfile(p)},{label:this.t('重命名会话'),action:()=>this.renameProfile(p)},{label:this.t(this.isFavorite(p.id)?'取消收藏':'收藏并置顶'),action:()=>this.toggleFavorite(p)},{label:this.t(this.productionRequired(p)?'关闭生产连接确认':'开启生产连接确认'),action:()=>this.toggleProduction(p)},{label:this.t('端口配置'),children:()=>this.getPortConfigMenuItems(p)},{label:this.t('会话日志'),children:()=>this.getProfileLogMenuItems(p)},{label:this.t('移动会话'),action:()=>this.showMoveProfileDialog(p)},{label:this.t('复制会话'),action:()=>this.cloneProfile(p)},this.viewMode==='recent'?{label:this.t('移除最近记录'),action:()=>this.removeRecentConnection(p.id)}:{label:this.t('删除会话'),danger:true,action:()=>this.deleteProfile(p)}]);}
   showFolderMenu(x,y,node) {return this.showMenu(x,y,[{label:this.t('新建会话'),action:()=>this.createNativeProfile(node.groupId||node.path||'')},{label:this.t('新建子分组'),action:()=>this.showGroupDialog(node)},{label:this.t('移动目录'),disabled:!node.group,action:()=>this.showMoveGroupDialog(node.group)},{label:this.t('重命名分组'),disabled:!node.group,action:()=>this.renameGroup(node.group)},{label:this.t('删除分组及会话'),danger:true,disabled:!node.group,action:()=>this.deleteGroup(node.group)}]);}
-  async editProfile(profile,draft) {const live=this.clone(this.profileById(profile.id)||profile),provider=this.profilesService?.providerForProfile?.(live);if(!provider||!this.ngbModal||!tabbySettings?.EditProfileModalComponent)return this.showProfileDialog(draft||live,live.group||'');let modal;try{modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});}catch{return this.showProfileDialog(draft||live,live.group||'');}Object.assign(modal.componentInstance,{partialProfile:this.clone(draft||live),profileProvider:provider});const result=await modal.result.catch(()=>null);if(!result)return this.refreshAndRender();try{result.type=provider.id;await this.guardedWriteProfile(result,live);await this.refreshAndRender();}catch(error){this.showEditDraftRecovery(result,live,error);}}
+  async editProfile(profile,draft) {
+    const live=this.clone(this.profileById(profile.id)||profile);
+    const candidate=this.profileForTabby(this.clone(draft||live));
+    const provider=this.profilesService?.providerForProfile?.(candidate);
+    if(!provider||!this.ngbModal||!tabbySettings?.EditProfileModalComponent)return this.showProfileDialog(draft||live,live.group||'');
+    let modal;
+    try{modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});}
+    catch{return this.showProfileDialog(draft||live,live.group||'');}
+    Object.assign(modal.componentInstance,{partialProfile:candidate,profileProvider:provider});
+    const result=await modal.result.catch(()=>null);
+    if(!result)return this.refreshAndRender();
+    try{result.type=provider.id;await this.guardedWriteProfile(result,live);await this.refreshAndRender();}
+    catch(error){this.showEditDraftRecovery(result,live,error);}
+  }
   createProfileGroupPicker(value) {const options=this.profileGroupChoices(),input=this.input('text',this.displayGroup(value)),list=this._el('datalist');list.id=this.makeId('groups');options.forEach(o=>{const e=this._el('option');e.value=o.label;list.append(e);});input.setAttribute('list',list.id);return {input,list,options,initialText:input.value};}
   resolveProfileGroupPicker(value,picker,original='') {const text=String(value||'').trim();if(!text)return '';if(text===picker.initialText)return original;const match=picker.options.find(o=>o.label===text);return match?match.value:text;}
   showMoveDestinationDialog(title,subject,current,choices,onMove) {const ref=this._dialog(title);ref.body.append(this._el('p',null,subject));const dest=this.addField(ref.body,this.t('目标目录'),this.select(choices,current));ref.footer.prepend(this.createButton(this.t('移动'),this.t('确认移动'),async()=>{await onMove(dest.value);ref.overlay.remove();await this.refreshAndRender();},'tsm2-primary'));return ref;}
@@ -141,7 +154,7 @@
       const provider=this.profilesService.providerForProfile(candidate);
       if(!provider)throw Error(this.t('无法打开 Tabby 原生会话编辑器。'));
       const modal=this.ngbModal.open(tabbySettings.EditProfileModalComponent,{size:'lg'});
-      Object.assign(modal.componentInstance,{partialProfile:this.clone(candidate),profileProvider:provider});
+      Object.assign(modal.componentInstance,{partialProfile:this.profileForTabby(this.clone(candidate)),profileProvider:provider});
       const result=await modal.result.catch(()=>null);
       if(!result)return;
       result.type=provider.id;delete result.id;result.isBuiltin=false;result.isTemplate=false;

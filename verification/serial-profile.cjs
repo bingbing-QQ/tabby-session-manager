@@ -2,7 +2,7 @@
 const assert=require('assert/strict'),fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'../dist/index.js'),'utf8');
 const methods=src.slice(src.indexOf('class SessionManagerService {'),src.indexOf('SessionManagerService.ɵfac'));
-const Service=new Function('const CONFIG_KEY="sessionManager";'+methods+'\nreturn SessionManagerService;')();
+const Service=new Function('const CONFIG_KEY="sessionManager",tabbySettings={EditProfileModalComponent:class {}};'+methods+'\nreturn SessionManagerService;')();
 
 function fixture(profiles=[]){
  const service=Object.create(Service.prototype);
@@ -26,7 +26,107 @@ function fallbackEditor(service,profile){
  return {fields,save};
 }
 
+function captureOpens(service){
+ const opened=[],prompts=[];
+ service.render=service.refreshConnections=service.rememberOpened=()=>{};
+ service.runInZone=fn=>fn();
+ service.confirm=async(_,message)=>{prompts.push(message);return true;};
+ service.profilesService.openNewTabForProfile=async profile=>{opened.push(profile);return {};};
+ return {opened,prompts};
+}
+
+async function nativeSerial(){
+ const legacy={id:'old',name:'Console',type:'serial',options:{device:'COM7',baudrate:9600}};
+ const before=structuredClone(legacy),service=fixture([legacy]),{opened,prompts}=captureOpens(service);
+ service.featureState().confirmProfileIds=[legacy.id];
+ service.profilesService.getConfigProxyForProfile=profile=>({options:{port:'COM1',...profile.options}});
+ await service.openProfile(legacy);
+ assert.match(prompts[0],/COM7/);
+ assert.deepEqual(opened[0].options,{port:'COM7',baudrate:9600});
+ assert.deepEqual(legacy,before,'opening a profile must not migrate persisted options');
+ assert.equal(service.profileForTabby({...legacy,options:{port:'/dev/ttyUSB0',device:'COM7'}}).options.port,'/dev/ttyUSB0');
+ assert.equal(service.profileForTabby({...legacy,options:{port:'22',device:'COM7'}}).options.port,'COM7');
+ delete service.profilesService.openNewTabForProfile;
+ service.profilesService.launchProfile=async profile=>opened.push(profile);
+ await service.openProfile(legacy);
+ assert.equal(opened[1].options.port,'COM7');
+ service.profilesService.providerForProfile=profile=>({id:profile.type});
+ let modal;
+ service.ngbModal={open:()=>modal={componentInstance:{},result:Promise.resolve(null)}};
+ await service.editProfile(legacy);
+ assert.deepEqual(modal.componentInstance.partialProfile.options,{port:'COM7',baudrate:9600});
+ assert.deepEqual(legacy,before,'cancel keeps the legacy profile intact');
+ const candidate=modal.componentInstance.partialProfile;
+ candidate.options.port='/dev/cu.usbserial-01';
+ service.ngbModal.open=()=>({componentInstance:{},result:Promise.resolve(candidate)});
+ await service.editProfile(legacy);
+ assert.deepEqual(legacy.options,{port:'/dev/cu.usbserial-01',baudrate:9600});
+ assert.equal(prompts.length,2,'migration should not trigger a false concurrent-edit warning');
+}
+
+async function bulkConfirmation(){
+ const profiles=['a','b'].map(id=>({id,name:id,type:'serial',options:{port:'COM'+(id==='a'?1:2)}}));
+ const service=fixture(profiles),{opened,prompts}=captureOpens(service);
+ service.featureState().confirmProfileIds=['a'];
+ service.waitForOpenedTab=async()=>{service.featureState().confirmProfileIds=['a','b'];return 'connected';};
+ const job=service.runBulkConnect(['a','b'],1,{stopped:false});
+ await assert.rejects(service.runBulkConnect(['a'],1,{}),/已有批量连接/);
+ const rows=await job;
+ assert.deepEqual(rows.map(row=>row.status),['connected','failed']);
+ assert.match(rows[1].message,/重新确认/);
+ assert.equal(prompts.length,1);assert.match(prompts[0],/COM1/);assert.doesNotMatch(prompts[0],/COM2/);
+ assert.deepEqual(opened.map(profile=>profile.id),['a']);
+ await service.runBulkConnect(['b'],1,{});
+ assert.match(prompts[1],/COM2/);
+ assert.deepEqual(opened.map(profile=>profile.id),['a','b']);
+ service.confirm=async()=>false;
+ await service.runBulkConnect(['b'],1,{});
+ assert.equal(service.bulkConnectInProgress,false);
+ assert.equal(opened.length,2);
+}
+
+async function bulkRollback(){
+ const profiles=['a','b'].map(id=>({id,name:id,type:'ssh',options:{host:id+'.example.test',user:'old',port:22}}));
+ const [a,b]=profiles,service=fixture(profiles),originalOptions=a.options;
+ service.profilesService.writeProfile=async next=>{
+  if(next.id==='a'){Object.assign(a,next);return;}
+  b.options.user=next.options.user;
+  a.description='concurrent';b.options.port=2200;
+  throw Error('partial write');
+ };
+ let persisted;
+ service.config.save=async()=>{persisted=structuredClone(profiles);};
+ const job=service.applyBulkEdits(['a','b'],{user:'new',port:'2222'});
+ await assert.rejects(service.applyBulkEdits(['b'],{user:'later'}),/已有批量修改/);
+ await assert.rejects(job,/partial write/);
+ assert.equal(service.profileById('a'),a);assert.equal(a.options,originalOptions);
+ assert.equal(a.description,'concurrent');assert.equal(b.options.port,2200);
+ assert.deepEqual(persisted.map(p=>p.options.user),['old','old']);
+ assert.equal(service.profileWriteQueues.size,0);
+ delete service.profilesService.writeProfile;
+ let rejectFirst,saves=0;
+ service.config.save=()=>++saves===1?new Promise((_,reject)=>{rejectFirst=reject;}):Promise.resolve();
+ const failed=service.applyBulkEdits(['a'],{user:'new'});
+ await new Promise(resolve=>setImmediate(resolve));
+ const later=service.writeProfile(structuredClone(a));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(saves,1);
+ rejectFirst(Error('disk'));
+ await assert.rejects(failed,/disk/);await later;
+ assert.equal(a.options.user,'new','the later equal-value edit survives a failed bulk save');
+ assert.equal(service.profileWriteQueues.size,0);
+ const serial={id:'s',type:'serial',name:'Console',group:'g',options:{port:'COM7'}};
+ const moved=fixture([serial]);moved.config.store.groups=[{id:'g',name:'Original'}];
+ let attempts=0;
+ moved.config.save=async()=>{if(++attempts===1)throw Error('move failed');};
+ await assert.rejects(moved.applyBulkEdits(['s'],{group:''}),/move failed/);
+ assert.equal(serial.group,'g','failed move to root restores the previous group');
+ assert.equal(serial.options.port,'COM7');
+}
+
 (async()=>{
+ await nativeSerial();await bulkConfirmation();await bulkRollback();
+ console.log('PASS native serial open/edit, production confirmation changes and partial batch rollback');
  const devices=['COM3','/dev/cu.usbserial-01','/dev/ttyUSB0','/dev/serial/by-id/Adapter_A','/dev/serial/by-id/adapter_A'];
  const directories=['C:\\Projects\\Example','/Users/Example/日志 目录','/home/Me/Dev','/home/Me/dev'];
  const profiles=[

@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{spawnSync}=require('child_process'),runNpm=require('./npm-runner.cjs'),{validate}=require('./release-state.cjs'),{checkPack}=require('./check-pack.cjs'),{hashes}=require('./npm-tarball.cjs');
 const root=path.resolve(__dirname,'..'),p=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')),cache=path.join(root,'artifacts','npm-cache'),destinationIndex=process.argv.indexOf('--destination'),destination=destinationIndex>=0?path.resolve(process.argv[destinationIndex+1]||''):'';
-function npm(args,cwd=root){const result=runNpm([...args,'--cache='+cache,'--update-notifier=false'],cwd);if(result.error)throw result.error;return result;}
+function npm(args,cwd=root){const result=runNpm([...args,'--offline','--cache='+cache,'--update-notifier=false'],cwd);if(result.error)throw result.error;return result;}
 function ok(result,label){if(result.status!==0)throw Error(label+'\n'+result.stdout+'\n'+result.stderr);return result.stdout;}
 function digest(file){return require('crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
 try{

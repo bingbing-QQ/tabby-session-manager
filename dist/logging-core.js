@@ -7,7 +7,40 @@ const {DEFAULT_FORMAT,getTimestampSettings,timestampPrefix}=require('./timestamp
 const {snapshotMetadata,setSnapshot,appendArchive,archiveSnapshot,reconcileSnapshot,serializeLines,decorateFallback}=require('./timestamp-lines');
 const own=(map,key)=>map&&Object.prototype.hasOwnProperty.call(map,key)?map[key]:undefined;
 const normalized=x=>String(x??'').trim().toLowerCase();
-const identity=p=>{const o=p.options||p;return [p.name,o.host,o.port,o.user||o.username].map(normalized).join('|');};
+// SSH user names are case-sensitive, even when the local file system isn't.
+function identity(p) {
+  const o=p.options||p;
+  return [normalized(p.name),normalized(o.host),normalized(o.port||22),String(o.user||o.username||'')].join('|');
+}
+// External profile edits can change both the endpoint and the name without a
+// rename notification. Retire aliases only when they still hold the old path.
+function retiredAliases(before,after) {
+  if(!before?.directory)return [];
+  const oldKey=identity(before),nextKey=identity(after),aliases=[];
+  for(const key of new Set([oldKey,normalized(oldKey)])){
+    if(key!==nextKey)aliases.push(['profileDirectoryKeys','byKey',key]);
+  }
+  const name=normalized(before.name);
+  if(name!==normalized(after.name))aliases.push(['profileDirectoryNames','byName',name]);
+  return aliases;
+}
+// Tabby persists the live configuration. Hold the last committed routing
+// values outside of it so a new connection cannot observe a speculative save.
+// Maps are replaced (copy-on-write) by the transactions below.
+const pendingLogging=new WeakMap();
+function committedLoggingConfig(config) {
+  return pendingLogging.get(config)||config?.store?.autoSessionLogger||{};
+}
+function queueLoggingWrite(config,save) {
+  const run=async()=>{
+    const cfg=config.store.autoSessionLogger||{};
+    const {enabled,defaultDirectory,recordCommands,profileEnabled,profileDirectories,profiles,profileDirectoryKeys,profileDirectoryNames}=cfg;
+    pendingLogging.set(config,{enabled,defaultDirectory,recordCommands,profileEnabled,profileDirectories,profiles,profileDirectoryKeys,profileDirectoryNames});
+    try{return await save();}
+    finally{pendingLogging.delete(config);}
+  };
+  return require('./timestamp-config').queueConfigSave(config,run);
+}
 const defaults=home=>({enabled:true,defaultDirectory:path.join(home,'TabbyLogs'),recordCommands:false,profiles:{},profileDirectories:{},profileDirectoryKeys:{},profileDirectoryNames:{},profileEnabled:{},collapsedGroups:{},timestampEnabled:true,timestampFormat:'default',timestampCustomFormat:DEFAULT_FORMAT,profileTimestamps:{}});
 function filename(name){let text=Array.from(String(name||'SSH').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim()).slice(0,60).join('');while(Buffer.byteLength(text)>96)text=Array.from(text).slice(0,-1).join('');return text||'SSH';}
 function stamp(date){const n=(v,width=2)=>String(v).padStart(width,'0');return date.getFullYear()+'-'+n(date.getMonth()+1)+'-'+n(date.getDate())+'_'+n(date.getHours())+'-'+n(date.getMinutes())+'-'+n(date.getSeconds())+'-'+n(date.getMilliseconds(),3);}
@@ -102,42 +135,92 @@ class DirectoryStore {
     this.files=locations.files;
     this.sources=locations.legacy?[locations.legacy,...this.files]:[...this.files].reverse();
   }
-  read() {if(this.cache&&Date.now()-this.cacheAt<1000)return this.cache;const out={byId:Object.create(null),byKey:Object.create(null),byName:Object.create(null)};for(const file of this.sources)try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const field of Object.keys(out))for(const [key,value]of Object.entries(data[field]||{}))if(typeof value==='string')out[field][key]=value.trim();}catch{}this.cacheAt=Date.now();this.cache=out;return out;}
+  read() {if(this.cache&&Date.now()-this.cacheAt<1000)return this.cache;const out={byId:Object.create(null),byExactId:Object.create(null),byKey:Object.create(null),byName:Object.create(null)};for(const file of this.sources)try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const field of Object.keys(out))for(const [key,value]of Object.entries(data[field]||{}))if(typeof value==='string')out[field][key]=value.trim();}catch{}this.cacheAt=Date.now();this.cache=out;return out;}
+  recoveryById(local,id) {
+    const exact=own(local.byExactId,id);
+    if(typeof exact==='string')return exact;
+    // Legacy recovery IDs were lower-cased. Do not guess an owner when two
+    // IDs fold to the same string, even if the requesting ID is lower-case.
+    const folded=normalized(id),legacy=own(local.byId,folded);
+    if(typeof legacy!=='string')return;
+    const cfg=committedLoggingConfig(this.config);
+    const conflicts=other=>String(other)!==id&&normalized(other)===folded;
+    if((this.config.store?.profiles||[]).some(p=>conflicts(p.id))||
+      [cfg.profileDirectories,cfg.profiles,local.byExactId].some(map=>Object.keys(map||{}).some(conflicts)))return;
+    return legacy;
+  }
   specific(profile) {
-    const cfg=this.config.store?.autoSessionLogger||{},p=profile.profile||profile,id=String(p.id||'');
-    const local=this.read(),key=identity(p);
+    const cfg=committedLoggingConfig(this.config),p=profile.profile||profile,id=String(p.id||'');
+    const local=this.read(),key=identity(p),name=normalized(p.name);
     // An empty entry is an explicit reset. Do not resurrect a previously used
     // directory from a weaker alias when recovering a moved configuration.
     const first=(...values)=>values.find(value=>typeof value==='string')?.trim();
-    const direct=first(own(cfg.profileDirectories,id),own(cfg.profiles,id)?.directory,own(local.byId,normalized(id)),
-      own(cfg.profileDirectoryKeys,key),own(local.byKey,key));
-    if(direct!==undefined)return direct;
-    const candidates=(this.config.store?.profiles||[]).filter(x=>x.type==='ssh'&&normalized(x.name)===normalized(p.name));
-    if(candidates.length!==1)return '';
-    if(!id&&identity(candidates[0])===key){
-      const known=first(own(cfg.profileDirectories,candidates[0].id),own(cfg.profiles,candidates[0].id)?.directory);
-      if(known!==undefined)return known;
+    if(id){
+      const direct=first(own(cfg.profileDirectories,id),own(cfg.profiles,id)?.directory,this.recoveryById(local,id));
+      if(direct!==undefined)return direct;
     }
-    return first(own(cfg.profileDirectoryNames,normalized(p.name)),own(local.byName,normalized(p.name)))||'';
+    const keyed=first(own(cfg.profileDirectoryKeys,key),own(local.byKey,key));
+    const named=first(own(cfg.profileDirectoryNames,name),own(local.byName,name));
+    if(id&&keyed===undefined&&named===undefined)return '';
+    const candidates=(this.config.store?.profiles||[]).filter(x=>x.type==='ssh'&&!x.isTemplate&&normalized(x.name)===name);
+    const exact=candidates.filter(x=>identity(x)===key);
+    if(exact.length!==1||id&&String(exact[0].id)!==id)return '';
+    if(!id&&exact[0].id)return this.specific(exact[0]);
+    // A path tied to another ID is not a legacy alias. This includes the
+    // residual entries left behind when a profile is deleted and recreated.
+    const unclaimed=dir=>{
+      if(!dir||[cfg.profileDirectories,local.byId,local.byExactId].some(map=>Object.values(map||{}).includes(dir)))return '';
+      if(Object.values(cfg.profiles||{}).some(record=>record?.directory===dir))return '';
+      return dir;
+    };
+    if(keyed!==undefined){
+      // An old folded user key can survive a change to its owner's path.
+      if(candidates.some(x=>identity(x)!==key&&normalized(identity(x))===normalized(key)))return '';
+      if([cfg.profileDirectoryKeys,local.byKey].some(map=>Object.keys(map||{}).some(alias=>alias!==key&&normalized(alias)===normalized(key))))return '';
+      return unclaimed(keyed);
+    }
+    // Only name-only legacy configurations may use a unique name. A different
+    // host or user under that name is evidence against recovery by name.
+    if(candidates.length!==1||[cfg.profileDirectoryKeys,local.byKey].some(map=>Object.keys(map||{}).some(alias=>alias.startsWith(name+'|'))))return '';
+    return unclaimed(named);
   }
   directory(profile) {
-    const selected=this.specific(profile)||this.config.store?.autoSessionLogger?.defaultDirectory||'~/TabbyLogs';
+    const selected=this.specific(profile)||committedLoggingConfig(this.config).defaultDirectory||'~/TabbyLogs';
     return resolveLogDirectory(selected,this);
   }
   persist(data) {let success=false;for(const file of this.files){const temporary=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});fs.writeFileSync(temporary,JSON.stringify(data,null,2),{encoding:'utf8',mode:0o600,flag:'wx'});fs.renameSync(temporary,file);if(file===this.files[0])success=true;}catch{try{fs.unlinkSync(temporary);}catch{}}}this.cache=data;this.cacheAt=Date.now();return success;}
-  write(profile,directory) {const data=this.read(),id=normalized(profile.id),key=identity(profile);if(id)data.byId[id]=directory;data.byKey[key]=directory;const name=normalized(profile.name);if(!(this.config.store?.profiles||[]).some(p=>p.type==='ssh'&&normalized(p.name)===name&&normalized(p.id)!==id))data.byName[name]=directory;return this.persist(data);}
-  rename(before,after) {this.cache=null;const data=this.read(),id=normalized(after.id||before.id),directory=own(data.byId,id),oldKey=identity(before),nextKey=identity(after),oldName=normalized(before.name),nextName=normalized(after.name);if(typeof directory!=='string')return true;if(oldKey!==nextKey&&data.byKey[oldKey]===directory)delete data.byKey[oldKey];data.byKey[nextKey]=directory;if(oldName!==nextName&&data.byName[oldName]===directory)delete data.byName[oldName];if(!own(data.byName,nextName))data.byName[nextName]=directory;return this.persist(data);}
+  write(profile,directory,before) {
+    const data=this.read(),id=String(profile.id||''),key=identity(profile),name=normalized(profile.name);
+    for(const [,field,alias] of retiredAliases(before,profile)){
+      if(own(data[field],alias)===before.directory)data[field][alias]='';
+    }
+    if(id){data.byExactId[id]=directory;data.byId[normalized(id)]=directory;}
+    data.byKey[key]=directory;
+    if(!(this.config.store?.profiles||[]).some(p=>p.type==='ssh'&&normalized(p.name)===name&&String(p.id)!==id))data.byName[name]=directory;
+    return this.persist(data);
+  }
+  rename(before,after) {this.cache=null;const data=this.read(),id=String(after.id||before.id||''),directory=this.recoveryById(data,id),oldKey=identity(before),nextKey=identity(after),oldName=normalized(before.name),nextName=normalized(after.name);if(typeof directory!=='string')return true;if(oldKey!==nextKey&&data.byKey[oldKey]===directory)delete data.byKey[oldKey];data.byKey[nextKey]=directory;if(oldName!==nextName&&data.byName[oldName]===directory)delete data.byName[oldName];if(!own(data.byName,nextName))data.byName[nextName]=directory;return this.persist(data);}
 }
 class Recorder {
   constructor(config,electron,hostWindow,options={}) {this.config=config;this.electron=electron||{};this.hostWindow=hostWindow;this.now=options.now||(()=>Date.now());this.active=new WeakMap();this.activeTabs=new Set();this.directoryStore=new DirectoryStore(config,options);this.host=options.host||globalThis;this.installBridge();}
-  installBridge() {if(this.bridge)return this.bridge;const previous=this.host.__tabbySessionLogManagerBridge;if(previous){this.foreignBridge=true;this.bridgeConflict=true;return previous;}const withSession=(reference,key,action)=>{const found=this.findCurrentSession(reference,key);return found.ok?action(found.state,found.tab):Promise.resolve(found);};this.bridge={apiVersion:2,getCurrentSessionStatus:ref=>this.getCurrentSessionStatus(ref),logStart:(ref,key)=>withSession(ref,key,(s,t)=>this.manualStart(s,t)),logStop:(ref,key)=>withSession(ref,key,async s=>{s.temporarilyStopped=true;return this.stopCurrentRecording(s);}),logResume:(ref,key)=>withSession(ref,key,(s,t)=>this.resume(s,t)),logView:(ref,key)=>withSession(ref,key,async s=>{const file=s.outputPath||s.lastOutputPath,sessionKey=s.sessionKey;if(s.stream&&!await this.flushCurrentLog(s))return {ok:false,code:'FLUSH_FAILED'};if(s.sessionKey!==sessionKey)return {ok:false,code:'SESSION_CHANGED'};return this.openFreshLogView(file);}),openSessionDirectory:(ref,key)=>withSession(ref,key,s=>this.openLocalPath(s.outputPath||s.lastOutputPath?path.dirname(s.outputPath||s.lastOutputPath):this.directoryStore.directory(ref))),openProfileDirectory:ref=>this.openLocalPath(this.directoryStore.directory(ref)),getProfileSettings:ref=>({enabled:this.shouldLogProfile(ref),directory:this.directoryStore.directory(ref)}),setProfileEnabled:async(ref,value)=>{if(!ref.id)return {ok:false,code:'PROFILE_ID_REQUIRED'};const cfg=this.config.store.autoSessionLogger,previous=cfg.profileEnabled;cfg.profileEnabled={...previous,[ref.id]:!!value};try{await this.config.save();}catch(error){cfg.profileEnabled=previous;throw error;}return {ok:true};}};this.host.__tabbySessionLogManagerBridge=this.bridge;return this.bridge;}
+  installBridge() {if(this.bridge)return this.bridge;const previous=this.host.__tabbySessionLogManagerBridge;if(previous){this.foreignBridge=true;this.bridgeConflict=true;return previous;}const withSession=(reference,key,action)=>{const found=this.findCurrentSession(reference,key);return found.ok?action(found.state,found.tab):Promise.resolve(found);};this.bridge={apiVersion:2,getCurrentSessionStatus:ref=>this.getCurrentSessionStatus(ref),logStart:(ref,key)=>withSession(ref,key,(s,t)=>this.manualStart(s,t)),logStop:(ref,key)=>withSession(ref,key,async s=>{s.temporarilyStopped=true;return this.stopCurrentRecording(s);}),logResume:(ref,key)=>withSession(ref,key,(s,t)=>this.resume(s,t)),logView:(ref,key)=>withSession(ref,key,async s=>{const file=s.outputPath||s.lastOutputPath,sessionKey=s.sessionKey;if(s.stream&&!await this.flushCurrentLog(s))return {ok:false,code:'FLUSH_FAILED'};if(s.sessionKey!==sessionKey)return {ok:false,code:'SESSION_CHANGED'};return this.openFreshLogView(file);}),openSessionDirectory:(ref,key)=>withSession(ref,key,s=>this.openLocalPath(s.outputPath||s.lastOutputPath?path.dirname(s.outputPath||s.lastOutputPath):this.directoryStore.directory(ref))),openProfileDirectory:ref=>this.openLocalPath(this.directoryStore.directory(ref)),getProfileSettings:ref=>({enabled:this.shouldLogProfile(ref),directory:this.directoryStore.directory(ref)}),setProfileEnabled:(ref,value)=>this.setProfileEnabled(ref,value)};this.host.__tabbySessionLogManagerBridge=this.bridge;return this.bridge;}
   removeBridge() {if(this.host.__tabbySessionLogManagerBridge===this.bridge)delete this.host.__tabbySessionLogManagerBridge;}
-  shouldLogProfile(input) {const p=input.profile||input,cfg=this.config.store?.autoSessionLogger||{},explicit=own(cfg.profileEnabled,String(p.id||''));return typeof explicit==='boolean'?explicit:cfg.enabled!==false||!!this.directoryStore.specific(p);}
+  async setProfileEnabled(ref,value) {
+    if(!ref.id)return {ok:false,code:'PROFILE_ID_REQUIRED'};
+    return queueLoggingWrite(this.config,async()=>{
+      const cfg=this.config.store.autoSessionLogger,previous=cfg.profileEnabled;
+      cfg.profileEnabled={...previous,[ref.id]:!!value};
+      try{await this.config.save();}
+      catch(error){cfg.profileEnabled=previous;throw error;}
+      return {ok:true};
+    });
+  }
+  shouldLogProfile(input) {const p=input.profile||input,cfg=committedLoggingConfig(this.config),explicit=own(cfg.profileEnabled,String(p.id||''));return typeof explicit==='boolean'?explicit:cfg.enabled!==false||!!this.directoryStore.specific(p);}
   findProfileDirectory(input) {return this.directoryStore.specific(input);}
   prepareProfileRename(before,after) {const cfg=this.config.store?.autoSessionLogger;if(!cfg)return ()=>{};const snapshot={profileDirectoryKeys:cfg.profileDirectoryKeys,profileDirectoryNames:cfg.profileDirectoryNames,profiles:cfg.profiles},id=String(after.id||before.id||''),directory=own(cfg.profileDirectories,id)||own(cfg.profiles,id)?.directory,oldKey=identity(before),nextKey=identity(after),oldName=normalized(before.name),nextName=normalized(after.name);if(typeof directory==='string'){const keys={...(cfg.profileDirectoryKeys||{})},names={...(cfg.profileDirectoryNames||{})},profiles={...(cfg.profiles||{})};if(oldKey!==nextKey&&keys[oldKey]===directory)delete keys[oldKey];keys[nextKey]=directory;if(oldName!==nextName&&names[oldName]===directory)delete names[oldName];if(!own(names,nextName))names[nextName]=directory;if(profiles[id])profiles[id]={...profiles[id],name:after.name,host:(after.options||{}).host||'',port:(after.options||{}).port||22,user:(after.options||{}).user||(after.options||{}).username||''};cfg.profileDirectoryKeys=keys;cfg.profileDirectoryNames=names;cfg.profiles=profiles;}return ()=>Object.assign(cfg,snapshot);}
   commitProfileRename(before,after) {return this.directoryStore.rename(before,after);}
   getDirectory(input) {return this.directoryStore.directory(input.profile||input);}
-  getStoredDirectoryForId(id) {const cfg=this.config.store?.autoSessionLogger||{};return own(cfg.profileDirectories,id)||own(cfg.profiles,id)?.directory||'';}
+  getStoredDirectoryForId(id) {const cfg=committedLoggingConfig(this.config);return own(cfg.profileDirectories,id)??own(cfg.profiles,id)?.directory??'';}
   resolveProfileDirectory(profile) {return this.getDirectory(profile);}
   attach(tab) {
     if(this.host.__tabbySessionLogManagerBridge&&this.host.__tabbySessionLogManagerBridge!==this.bridge){this.foreignBridge=true;this.bridgeConflict=true;}if(this.foreignBridge||this.active.has(tab)||tab.profile?.type!=='ssh')return;const state={tab,session:null,sessionKey:'',stream:null,outputPath:null,lastOutputPath:null,subscriptions:[],recordingSubscriptions:[],writeQueue:[],queuedBytes:0,stopping:false};this.active.set(tab,state);this.activeTabs.add(tab);
@@ -210,15 +293,15 @@ class Recorder {
       if(state.sessionKey===key&&state.recording===recording){state.errorCode='WRITE_LOG_FAILED';this._unsubscribeRecording(state);state.previousMode=state.recordingMode;state.savedTranscript=null;state.failedRecovery={file,logHeader:recording.logHeader,cleanup,recording};state.stream=null;state.recording=null;state.outputPath=null;state.recordingMode='none';}
     };let recoveryLine;
     try{const position=mode==='resume'?fs.fstatSync(fd).size:0;if(mode==='resume'&&state.failedRecovery?.file===file){const last=Buffer.alloc(1);if(position&&fs.readSync(fd,last,0,1,position-1)!==1)throw Error('LOG_TAIL_UNREADABLE');recoveryLine={atStart:position===0||last[0]===10};}writer=new OrderedLogFile(fd,file,position,fail);}catch{try{fs.closeSync(fd);}catch{}return {ok:false,code:'WRITE_LOG_FAILED'};}
-    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite 4.1.6-beta.2','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
-    const sub=(event,fn)=>{if(event?.subscribe)state.recordingSubscriptions.push(event.subscribe(fn));};sub(session.output$,data=>{if(state.recording===recording&&state.stream===writer)this.queueTerminalOutput(state,data);});let input;try{input=tab.input$;}catch{}sub(input,data=>{if(state.recording!==recording||state.stream!==writer)return;if(this.config.store?.autoSessionLogger?.recordCommands!==true){state.command='';return;}for(const c of Buffer.isBuffer(data)?data.toString('utf8'):String(data)){if(c==='\r'||c==='\n'){if(state.command)void this.queueCommandAnnotation(recording,state.command);state.command='';}else if(c==='\b'||c==='\x7f')state.command=state.command.slice(0,-1);else if(c>=' '&&state.command.length<8192)state.command+=c;}});let resize;try{resize=tab.resize$;}catch{}sub(resize,event=>{if(state.recording!==recording||!recording.mirror?.resize)return;recording.chain=recording.chain.then(()=>{try{recording.mirror.resize(Number(event?.columns)||80,Number(event?.rows)||24);}catch{}return true;});});
+    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite 4.1.6-beta.3','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
+    const sub=(event,fn)=>{if(event?.subscribe)state.recordingSubscriptions.push(event.subscribe(fn));};sub(session.output$,data=>{if(state.recording===recording&&state.stream===writer)this.queueTerminalOutput(state,data);});let input;try{input=tab.input$;}catch{}sub(input,data=>{if(state.recording!==recording||state.stream!==writer)return;if(committedLoggingConfig(this.config).recordCommands!==true||this.config.store?.autoSessionLogger?.recordCommands!==true){state.command='';return;}for(const c of Buffer.isBuffer(data)?data.toString('utf8'):String(data)){if(c==='\r'||c==='\n'){if(state.command)void this.queueCommandAnnotation(recording,state.command);state.command='';}else if(c==='\b'||c==='\x7f')state.command=state.command.slice(0,-1);else if(c>=' '&&state.command.length<8192)state.command+=c;}});let resize;try{resize=tab.resize$;}catch{}sub(resize,event=>{if(state.recording!==recording||!recording.mirror?.resize)return;recording.chain=recording.chain.then(()=>{try{recording.mirror.resize(Number(event?.columns)||80,Number(event?.rows)||24);}catch{}return true;});});
     return {ok:true,path:file};
   }
   writeLog(state,text) {if(!text||!state.recording)return;void state.recording.writer.append(text);}
   async flushCurrentLog(state,timeout=5000) {
     const recording=state.recording;if(!recording)return true;const result=await Promise.race([(async()=>{if(!await this.persistRecording(recording))return false;return recording.writer.flush();})(),wait(timeout).then(()=>false)]);return result===true;
   }
-  _unsubscribeRecording(state) {for(const s of state.recordingSubscriptions||[])s.unsubscribe();state.recordingSubscriptions=[];}
+  _unsubscribeRecording(state) {for(const s of state.recordingSubscriptions||[])s.unsubscribe();state.recordingSubscriptions=[];state.command='';}
   async finalizeRecording(recording) {if(!recording)return true;if(recording.failed){await this.retireFailedRecording(recording);return false;}if(recording.closed)return true;recording.closed=true;clearTimeout(recording.persistTimer);let ok=true;const tail=recording.decoder?.end()||'';if(tail){if(recording.mirror){if(await this.queueMirrorText(recording,tail,recording.pendingDecodedContext||recording.lastInputContext)===false)ok=false;}else if(await this.queueFallbackText(recording,tail,recording.pendingDecodedContext||recording.lastInputContext)===false)ok=false;}if(await (recording.chain||Promise.resolve())===false)ok=false;clearTimeout(recording.persistTimer);if(recording.mirror&&!await recording.writer.replace(transcriptText(recording)))ok=false;if(!await recording.writer.close())ok=false;if(recording.failed){await this.retireFailedRecording(recording);return false;}try{recording.mirror?.dispose?.();}catch{}return ok;}
   closeForSessionChange(state) {const recording=state.recording;if(!recording)return;this._unsubscribeRecording(state);state.savedTranscript=null;state.previousMode=state.recordingMode;state.stream=null;state.recording=null;state.outputPath=null;state.recordingMode='none';state.stopping=false;void this.finalizeRecording(recording);}
   stopCurrentRecording(state) {
@@ -229,4 +312,4 @@ class Recorder {
   async openFreshLogView(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};try{return this.openLocalPath(await createFreshViewCopy(file));}catch{return {ok:false,code:'OPEN_FAILED'};}}
   async openLocalPath(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};let shell=this.electron.shell;if(!shell?.openPath)try{shell=require('electron').shell;}catch{}if(!shell?.openPath)return {ok:false,code:'NO_SHELL'};try{const message=await shell.openPath(file);return message?{ok:false,code:'OPEN_FAILED'}:{ok:true};}catch{return {ok:false,code:'OPEN_FAILED'};}}
 }
-module.exports={Recorder,DirectoryStore,OrderedLogFile,defaults,uniqueLogPath,profileLogTag,filename,extractTerminalLines,createTerminalMirror,mergeTerminalLines,mergeMutableTerminalLines,linesAfterBaseline,splitMirrorText,splitMirrorWrites,consumeHardScreenBoundary,hasHardScreenBoundary,ensureMirrorCapacity,installMirrorTrimTracking,transcriptText,createFreshViewCopy};
+module.exports={Recorder,DirectoryStore,profileDirectoryKey:identity,retiredAliases,committedLoggingConfig,queueLoggingWrite,OrderedLogFile,defaults,uniqueLogPath,profileLogTag,filename,extractTerminalLines,createTerminalMirror,mergeTerminalLines,mergeMutableTerminalLines,linesAfterBaseline,splitMirrorText,splitMirrorWrites,consumeHardScreenBoundary,hasHardScreenBoundary,ensureMirrorCapacity,installMirrorTrimTracking,transcriptText,createFreshViewCopy};
