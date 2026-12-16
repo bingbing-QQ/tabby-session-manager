@@ -137,6 +137,19 @@ async function scenario(name,run,options={}) {
   await scenario('clear screen and home preserves both old and new timestamps',async f=>{
     await f.emit('BEFORE');f.time(1);await f.emit('\x1b[2J\x1b[HAFTER');f.time(2);await f.emit('\x1b[2J\x1b[HAFTER');
     assert.equal(await f.body(),f.prefix(0)+'BEFORE\r\n'+f.prefix(1)+'AFTER\r\n');
+    // Row 4 is outside the scrolling region. Both writes queue in the same turn
+    // and share a timestamp, but X must be recorded before Y overwrites it.
+    f.tab.resize$.next({columns:30,rows:4});await f.state.recording.chain;
+    f.time(3);await f.emit('\x1b[2J\x1b[HA\r\nB\r\nC\r\n');
+    await f.emit('\x1b[1;3r\x1b[4;1H');
+    f.time(4);await Promise.all([f.emit('X\r\n'),f.emit('Y\r\n')]);
+    const {mirror,fallbackMode}=f.state.recording;
+    assert.equal(fallbackMode,false);assert.equal(mirror.rows,4);
+    assert.equal(mirror.buffer.active.type,'normal');
+    assert.equal(mirror.buffer.active.getLine(3).translateToString(true),'Y');
+    const lines=(await f.body()).split('\r\n').filter(Boolean);
+    assert.deepEqual(lines.filter(line=>line.startsWith(f.prefix(4))),[f.prefix(4)+'X',f.prefix(4)+'Y']);
+    assert.deepEqual(lines.filter(line=>!line.startsWith(f.prefix(4))),[f.prefix(0)+'BEFORE',f.prefix(1)+'AFTER',f.prefix(3)+'A',f.prefix(3)+'B',f.prefix(3)+'C']);
   });
   await scenario('alternate buffer redraw and normal return',async f=>{
     await f.emit('PROMPT');f.time(1);await f.emit('\x1b[?1049h\x1b[HHEADER\r\nvalue=1\r\nFOOTER');

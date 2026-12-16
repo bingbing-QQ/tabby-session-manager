@@ -1,8 +1,8 @@
 {
-  "version": "4.1.6-beta.4",
+  "version": "4.1.6-beta.5",
   "channel": "beta",
   "published": false,
-  "localCandidate": "4.1.6-beta.4",
+  "localCandidate": "4.1.6-beta.5",
   "maintainerReportedNativeAcceptance": false,
   "independentNativeAutomation": false,
   "targetHost": "Tabby 1.0.238 / Windows, macOS, Linux",

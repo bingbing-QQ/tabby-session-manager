@@ -1,5 +1,21 @@
 # 4.1.6 验证记录 / Validation
 
+## 4.1.6-beta.5
+
+2026-12-16，Windows，Node.js 24.22.1。核心测试 37/37，Edge 模拟宿主界面 5/5，本机 Tabby 内置 XTerm 5.5.0 解析场景 9/9。覆盖时间戳总开关及单会话例外、开关切换、中文和英文、八套主题、目录与列表布局、三个查看入口、停止、恢复、重连、文件切换、局部滚动和写入失败恢复。
+
+使用合成 SSH 输出和本机磁盘，以测试函数代替系统查看器读取独立副本。在 beta.4 上，突发输出和分片持续输出都曾触发 5 秒超时。在 beta.5 上，6 组压力测试及 14 个快照比对均通过。另有用例将队列延迟超过 5 秒，确认仍能打开。真实同步失败时没有打开旧副本。
+
+| 场景 | 点击时行数 | 最终行数 | 时间戳关 | 时间戳开 |
+| --- | ---: | ---: | ---: | ---: |
+| 突发输出 | 6,880 | 6,904 | 204 ms | 212 ms |
+| 持续输出，每批 20 行 | 9,200 | 20,000 | 66 ms | 48 ms |
+| 每批拆成 4 次输出 | 9,200 | 20,000 | 37 ms | 55 ms |
+
+耗时为单次测量，包含副本读取和校验，不含系统编辑器的启动时间。每份快照均止于点击时已接收的完整测试行，后续输出没有改变旧副本。最终文件逐行核对通过。复杂重绘、磁盘速度和队列长度都会影响等待时间。
+
+Windows automated checks passed for 37 core suites, 5 simulated-host UI suites and 9 XTerm scenarios. All 14 snapshots across 6 synthetic workloads matched the output at the time of each click. The viewer was simulated. Native Tabby, live SSH, the system file viewer, macOS and Linux still need separate validation for this build.
+
 ## 4.1.6-beta.4
 
 2026-12-16。总开关改为默认关闭，每次打开时所有会话启用，允许逐会话调整。回归范围包含新建和临时会话、重复切换、半行、格式保留、保存失败、重连、备份恢复及中英文主题。旧版实机验收不沿用到本版。

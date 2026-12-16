@@ -46,7 +46,6 @@ function filename(name){let text=Array.from(String(name||'SSH').replace(/[<>:"/\
 function stamp(date){const n=(v,width=2)=>String(v).padStart(width,'0');return date.getFullYear()+'-'+n(date.getMonth()+1)+'-'+n(date.getDate())+'_'+n(date.getHours())+'-'+n(date.getMinutes())+'-'+n(date.getSeconds())+'-'+n(date.getMilliseconds(),3);}
 function uniqueLogPath(dir,name){return path.join(dir,stamp(new Date())+'_'+filename(name)+'_'+crypto.randomBytes(3).toString('hex')+'.log');}
 function profileLogTag(id){const text=String(id||'adhoc');let value=0x811c9dc5;for(const character of text.split('')){value=Math.imul(value^character.charCodeAt(0),0x01000193)>>>0;}return 'p-'+(text.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8)||'adhoc')+'-'+value.toString(16).padStart(8,'0');}
-const wait=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
 const fsCall=(method,...args)=>new Promise((resolve,reject)=>fs[method](...args,(error,value)=>error?reject(error):resolve(value)));
 const MIRROR_WRITE_CHARS=64*1024,MIRROR_CAPACITY_MARGIN=2*MIRROR_WRITE_CHARS,MAX_XTERM_BUFFER=0xFFFFFFFF,ALTERNATE_BUFFER_MODES=new Set([47,1047,1049]);
 const mirrorTrimTrackers=new WeakMap();
@@ -93,7 +92,54 @@ function mergeTerminalLines(state,current,options={}) {
 function linesNotCoveredBy(source,comparison) {const available=new Map();for(const line of comparison||[])available.set(line,(available.get(line)||0)+1);const unmatched=[];for(const line of source||[]){const count=available.get(line)||0;if(count)available.set(line,count-1);else unmatched.push(line);}return unmatched;}
 function mergeMutableTerminalLines(state,current) {current=Array.isArray(current)?current.map(value=>String(value??'')):[];const previous=state.terminalSnapshot||[];state.terminalArchive||=[];if(!previous.length){setSnapshot(state,current);return;}let prefix=0;while(prefix<previous.length&&prefix<current.length&&previous[prefix]===current[prefix])prefix++;if(prefix===current.length&&current.length<previous.length)return;reconcileSnapshot(state,current);}
 function linesAfterBaseline(lines,basis) {basis=Array.isArray(basis)?basis:[];if(!basis.length)return lines;if(basis.length<=lines.length&&basis.every((line,index)=>line===lines[index]))return lines.slice(basis.length);if(basis.length<=lines.length&&basis.slice(0,-1).every((line,index)=>line===lines[index])&&lines[basis.length-1].startsWith(basis.at(-1))){const continued=lines[basis.length-1].slice(basis.at(-1).length);return [...(continued?[continued]:[]),...lines.slice(basis.length)];}return linesNotCoveredBy(lines,basis);}
-function mergeMirrorBuffer(state,mirror,options={}) {let active;try{active=mirror?.buffer?.active;}catch{return false;}const lines=extractTerminalLines({frontend:{xterm:mirror}});if(lines===null)return false;const type=String(active?.type||(active===mirror?.buffer?.normal?'normal':'alternate')),hardBoundary=options.hardBoundary===true||state.pendingHardBoundary===true;state.bufferSnapshots||=Object.create(null);if(hardBoundary&&type==='normal'&&!lines.some(Boolean)){state.pendingHardBoundary=true;state.bufferSnapshots[type]=lines;return true;}state.pendingHardBoundary=false;if(state.activeBufferType&&state.activeBufferType!==type){archiveSnapshot(state);state.activeBufferType=type;state.activeBaseline=type==='normal'?[...(state.bufferSnapshots.normal||[])]:[];}else if(!state.activeBufferType){state.activeBufferType=type;state.activeBaseline=[];}if(type==='alternate')mergeMutableTerminalLines(state,lines);else mergeTerminalLines(state,linesAfterBaseline(lines,state.activeBaseline),{hardBoundary});state.bufferSnapshots[type]=lines;return true;}
+// Fast path for a common SSH stream: complete printable lines appended at the
+// bottom of a normal screen. Any cursor editing, resizing, wrapping ambiguity,
+// baseline or escape sequence uses the full screen reconciliation below.
+function completeLines(text) {
+  return text.endsWith('\r\n') && !/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]|\r(?!\n)/.test(text)
+    && !/(^|[^\r])\n/.test(text);
+}
+function canBatchLines(recording) {
+  const mirror=recording.mirror,buffer=mirror?.buffer?.active;
+  const screen=mirror?._core?._bufferService?.buffer;
+  // Two writes to a fixed row can represent two distinct frames. In a
+  // scrolling region (or on an unknown terminal), never collapse those frames.
+  if(!screen||screen.scrollTop!==0||screen.scrollBottom!==mirror.rows-1||
+      buffer?.type!=='normal'||recording.pendingHardBoundary||recording.reflowPending||
+      recording.altSplitMode||recording.boundaryMode||recording.fallbackParser?.escapeMode)return false;
+  if(!recording.activeBufferType)return buffer.cursorX===0&&buffer.cursorY===0&&buffer.baseY===0;
+  return appendRow(recording,buffer)!==null;
+}
+function appendRow(state,buffer) {
+  if(buffer?.type!=='normal'||buffer.cursorX!==0||state.activeBufferType!=='normal'||
+      state.pendingHardBoundary||state.reflowPending||state.activeBaseline?.length||!state.terminalSnapshot?.length||
+      state.bufferSnapshots?.normal?.length!==state.terminalSnapshot.length)return null;
+  const row=buffer.baseY+buffer.cursorY;
+  if(row!==buffer.length-1||row<1)return null;
+  const last=buffer.getLine(row);
+  if(!last||last.isWrapped||last.translateToString(true)||!buffer.getLine(row-1)?.translateToString(true))return null;
+  return row;
+}
+function appendMirrorRows(state,buffer,start,text) {
+  const end=appendRow(state,buffer);
+  if(end===null||end-start!==text.split('\n').length-1)return false;
+  const added=[];
+  for(let i=start;i<end;i++){
+    const line=buffer.getLine(i);
+    if(!line||line.isWrapped)return false;
+    added.push(line.translateToString(true).replace(/\u0000/g,''));
+  }
+  for(const line of added){
+    state.terminalSnapshot.push(line);
+    state.terminalSnapshotMetadata.push(line?state.timestampContext:null);
+    state.bufferSnapshots.normal.push(line);
+  }
+  return true;
+}
+function mergeMirrorBuffer(state,mirror,options={}) {let active;try{active=mirror?.buffer?.active;}catch{return false;}
+  if(options.appendFrom!=null&&appendMirrorRows(state,active,options.appendFrom,options.text))return true;
+  state.persistedRows=null;state.reflowPending=false;
+  const lines=extractTerminalLines({frontend:{xterm:mirror}});if(lines===null)return false;const type=String(active?.type||(active===mirror?.buffer?.normal?'normal':'alternate')),hardBoundary=options.hardBoundary===true||state.pendingHardBoundary===true;state.bufferSnapshots||=Object.create(null);if(hardBoundary&&type==='normal'&&!lines.some(Boolean)){state.pendingHardBoundary=true;state.bufferSnapshots[type]=lines;return true;}state.pendingHardBoundary=false;if(state.activeBufferType&&state.activeBufferType!==type){archiveSnapshot(state);state.activeBufferType=type;state.activeBaseline=type==='normal'?[...(state.bufferSnapshots.normal||[])]:[];}else if(!state.activeBufferType){state.activeBufferType=type;state.activeBaseline=[];}if(type==='alternate')mergeMutableTerminalLines(state,lines);else mergeTerminalLines(state,linesAfterBaseline(lines,state.activeBaseline),{hardBoundary});state.bufferSnapshots[type]=lines;return true;}
 function transcriptText(state) {const body=[...serializeLines(state.terminalArchive,state.terminalArchiveMetadata),...serializeLines(state.terminalSnapshot,state.terminalSnapshotMetadata)];return state.logHeader+(body.length?body.join('\r\n')+'\r\n':'');}
 function removeView(directory, expiredBefore) {
   try {
@@ -108,7 +154,7 @@ function removeView(directory, expiredBefore) {
     fs.rmdirSync(directory);
   }catch{} // Another instance or the viewer may still be using the file.
 }
-async function createFreshViewCopy(file) {
+async function createFreshViewCopy(file,snapshot) {
   const temporaryRoot=os.tmpdir(),cutoff=Date.now()-24*60*60*1000;
   try{
     for(const entry of await fs.promises.readdir(temporaryRoot,{withFileTypes:true})){
@@ -119,7 +165,22 @@ async function createFreshViewCopy(file) {
   const extension=path.extname(file),base=filename(path.basename(file,extension));
   const copy=path.join(directory,base+'__view_'+stamp(new Date())+(/^\.(?:txt|log)$/i.test(extension)?extension:'.log'));
   try{
-    await fs.promises.copyFile(file,copy,fs.constants.COPYFILE_EXCL);
+    if(snapshot?.text!==undefined){
+      // The immutable mirror text is independent of subsequent screen redraws.
+      await fs.promises.writeFile(copy,snapshot.text,{flag:'wx',mode:0o600});
+    }else if(snapshot?.length>0){
+      // Fallback logs are append-only. Bound the read so new bytes cannot
+      // enter the view, without holding the recorder while the copy runs.
+      const {pipeline}=require('stream/promises');
+      const input=fs.createReadStream(file,{start:0,end:snapshot.length-1});
+      const output=fs.createWriteStream(copy,{flags:'wx',mode:0o600});
+      await pipeline(input,output);
+      if(output.bytesWritten!==snapshot.length)throw Error('INCOMPLETE_LOG_VIEW');
+    }else if(snapshot?.length===0){
+      await fs.promises.writeFile(copy,'',{flag:'wx',mode:0o600});
+    }else{
+      await fs.promises.copyFile(file,copy,fs.constants.COPYFILE_EXCL);
+    }
     if(process.platform!=='win32')await fs.promises.chmod(copy,0o600);
   }catch(error){removeView(directory,Infinity);throw error;}
   const timer=setTimeout(()=>removeView(directory,Infinity),30*60*1000);
@@ -203,7 +264,7 @@ class DirectoryStore {
 }
 class Recorder {
   constructor(config,electron,hostWindow,options={}) {this.config=config;this.electron=electron||{};this.hostWindow=hostWindow;this.now=options.now||(()=>Date.now());this.active=new WeakMap();this.activeTabs=new Set();this.directoryStore=new DirectoryStore(config,options);this.host=options.host||globalThis;this.installBridge();}
-  installBridge() {if(this.bridge)return this.bridge;const previous=this.host.__tabbySessionLogManagerBridge;if(previous){this.foreignBridge=true;this.bridgeConflict=true;return previous;}const withSession=(reference,key,action)=>{const found=this.findCurrentSession(reference,key);return found.ok?action(found.state,found.tab):Promise.resolve(found);};this.bridge={apiVersion:2,getCurrentSessionStatus:ref=>this.getCurrentSessionStatus(ref),logStart:(ref,key)=>withSession(ref,key,(s,t)=>this.manualStart(s,t)),logStop:(ref,key)=>withSession(ref,key,async s=>{s.temporarilyStopped=true;return this.stopCurrentRecording(s);}),logResume:(ref,key)=>withSession(ref,key,(s,t)=>this.resume(s,t)),logView:(ref,key)=>withSession(ref,key,async s=>{const file=s.outputPath||s.lastOutputPath,sessionKey=s.sessionKey;if(s.stream&&!await this.flushCurrentLog(s))return {ok:false,code:'FLUSH_FAILED'};if(s.sessionKey!==sessionKey)return {ok:false,code:'SESSION_CHANGED'};return this.openFreshLogView(file);}),openSessionDirectory:(ref,key)=>withSession(ref,key,s=>this.openLocalPath(s.outputPath||s.lastOutputPath?path.dirname(s.outputPath||s.lastOutputPath):this.directoryStore.directory(ref))),openProfileDirectory:ref=>this.openLocalPath(this.directoryStore.directory(ref)),getProfileSettings:ref=>({enabled:this.shouldLogProfile(ref),directory:this.directoryStore.directory(ref)}),setProfileEnabled:(ref,value)=>this.setProfileEnabled(ref,value)};this.host.__tabbySessionLogManagerBridge=this.bridge;return this.bridge;}
+  installBridge() {if(this.bridge)return this.bridge;const previous=this.host.__tabbySessionLogManagerBridge;if(previous){this.foreignBridge=true;this.bridgeConflict=true;return previous;}const withSession=(reference,key,action)=>{const found=this.findCurrentSession(reference,key);return found.ok?action(found.state,found.tab):Promise.resolve(found);};this.bridge={apiVersion:2,getCurrentSessionStatus:ref=>this.getCurrentSessionStatus(ref),logStart:(ref,key)=>withSession(ref,key,(s,t)=>this.manualStart(s,t)),logStop:(ref,key)=>withSession(ref,key,async s=>{s.temporarilyStopped=true;return this.stopCurrentRecording(s);}),logResume:(ref,key)=>withSession(ref,key,(s,t)=>this.resume(s,t)),logView:(ref,key)=>withSession(ref,key,(s,t)=>this.viewSessionLog(s,t)),openSessionDirectory:(ref,key)=>withSession(ref,key,s=>this.openLocalPath(s.outputPath||s.lastOutputPath?path.dirname(s.outputPath||s.lastOutputPath):this.directoryStore.directory(ref))),openProfileDirectory:ref=>this.openLocalPath(this.directoryStore.directory(ref)),getProfileSettings:ref=>({enabled:this.shouldLogProfile(ref),directory:this.directoryStore.directory(ref)}),setProfileEnabled:(ref,value)=>this.setProfileEnabled(ref,value)};this.host.__tabbySessionLogManagerBridge=this.bridge;return this.bridge;}
   removeBridge() {if(this.host.__tabbySessionLogManagerBridge===this.bridge)delete this.host.__tabbySessionLogManagerBridge;}
   async setProfileEnabled(ref,value) {
     if(!ref.id)return {ok:false,code:'PROFILE_ID_REQUIRED'};
@@ -247,7 +308,34 @@ class Recorder {
   async appendFallbackText(recording,text,context=recording.timestampContext) {recording.fallbackParser||={escapeMode:0};const output=this.normalizeOutput(text,recording.fallbackParser);return output?recording.writer.append(decorateFallback(recording,output,context)):true;}
   queueFallbackText(recording,text,context=recording.timestampContext) {const run=()=>{if(recording.failed)return false;recording.timestampContext=context;return this.appendFallbackText(recording,text,context);};recording.chain=(recording.chain||Promise.resolve()).then(run,run).then(ok=>{if(ok&&!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return ok;});return recording.chain;}
   queueMirrorText(recording,text,context=recording.timestampContext) {
-    if(!text||!recording)return recording?.chain||Promise.resolve(false);const run=async()=>{if(recording.failed)return false;recording.timestampContext=context;if(recording.fallbackMode||!recording.mirror){const appended=await this.appendFallbackText(recording,text);if(appended&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return appended;}const chunks=splitMirrorWrites(recording,text);let fallbackAt=chunks.length,fallbackPlain='',switchToFallback=false;recording.fallbackParser||={escapeMode:0};for(let index=0;index<chunks.length;index++){const chunk=chunks[index],plainChunk=this.normalizeOutput(chunk,recording.fallbackParser),trackerBefore=installMirrorTrimTracking(recording.mirror),normalBefore=Number(trackerBefore?.normal)||0,alternateBefore=Number(trackerBefore?.alternate)||0,active=recording.mirror?.buffer?.active,activeType=String(active?.type||(active===recording.mirror?.buffer?.normal?'normal':'alternate')),alternateUnobservable=activeType==='alternate'&&!trackerBefore?.subscriptions?.alternate;if(normalBefore>(recording.normalTrimSeen||0)||alternateBefore>(recording.alternateTrimSeen||0)||alternateUnobservable||!ensureMirrorCapacity(recording.mirror)){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}const hardBoundary=consumeHardScreenBoundary(recording,chunk),ok=await new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);},timer=setTimeout(()=>finish(false),5000);try{recording.mirror.write(chunk,()=>finish(true));}catch{finish(false);}}),trackerAfter=installMirrorTrimTracking(recording.mirror),normalAfter=Number(trackerAfter?.normal)||0,alternateAfter=Number(trackerAfter?.alternate)||0;if(!ok||normalAfter>normalBefore||alternateAfter>alternateBefore||!mergeMirrorBuffer(recording,recording.mirror,{hardBoundary})){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}recording.normalTrimSeen=normalAfter;recording.alternateTrimSeen=alternateAfter;}if(switchToFallback){const mirror=recording.mirror;recording.mirror=null;recording.fallbackMode=true;try{mirror?.dispose?.();}catch{}if(!await recording.writer.replace(transcriptText(recording)))return false;recording.fallbackLine={atStart:true};if(fallbackPlain&&!await recording.writer.append(decorateFallback(recording,fallbackPlain,context)))return false;for(let index=fallbackAt+1;index<chunks.length;index++)if(!await this.appendFallbackText(recording,chunks[index]))return false;}if(!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return !recording.failed;};recording.chain=(recording.chain||Promise.resolve()).then(run,run);return recording.chain;
+    if(!text||!recording)return recording?.chain||Promise.resolve(false);
+    // Combine only unstarted plain-line writes with the same rendered prefix.
+    // A view, resize, command or persistence checkpoint changes the queue tail
+    // and therefore seals the previous batch, even before its first write.
+    const plain=typeof recording.mirror?.onWriteParsed==='function'&&completeLines(text);
+    const pending=recording.pendingBatch;
+    if(plain&&pending&&recording.chain===pending.promise&&pending.prefix===context?.prefix&&
+        pending.size+text.length<=MIRROR_WRITE_CHARS){
+      pending.parts.push({text,context});pending.size+=text.length;
+      return pending.promise;
+    }
+    const batch=plain?{prefix:context?.prefix,size:text.length,parts:[{text,context}]}:null;
+    const run=async()=>{
+      if(batch&&recording.pendingBatch===batch)recording.pendingBatch=null;
+      if(!batch||batch.parts.length===1)return this.writeMirrorText(recording,text,context);
+      if(canBatchLines(recording)){
+        return this.writeMirrorText(recording,batch.parts.map(item=>item.text).join(''),context);
+      }
+      for(const part of batch.parts)if(!await this.writeMirrorText(recording,part.text,part.context))return false;
+      return true;
+    };
+    recording.chain=(recording.chain||Promise.resolve()).then(run,run);
+    if(batch){batch.promise=recording.chain;recording.pendingBatch=batch;}
+    return recording.chain;
+  }
+  async writeMirrorText(recording,text,context) {
+    if(recording.failed)return false;recording.timestampContext=context;if(recording.fallbackMode||!recording.mirror){const appended=await this.appendFallbackText(recording,text);if(appended&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return appended;}const chunks=splitMirrorWrites(recording,text);let fallbackAt=chunks.length,fallbackPlain='',switchToFallback=false;recording.fallbackParser||={escapeMode:0};for(let index=0;index<chunks.length;index++){const chunk=chunks[index],plainChunk=this.normalizeOutput(chunk,recording.fallbackParser),trackerBefore=installMirrorTrimTracking(recording.mirror),normalBefore=Number(trackerBefore?.normal)||0,alternateBefore=Number(trackerBefore?.alternate)||0,active=recording.mirror?.buffer?.active,activeType=String(active?.type||(active===recording.mirror?.buffer?.normal?'normal':'alternate')),alternateUnobservable=activeType==='alternate'&&!trackerBefore?.subscriptions?.alternate;if(normalBefore>(recording.normalTrimSeen||0)||alternateBefore>(recording.alternateTrimSeen||0)||alternateUnobservable||!ensureMirrorCapacity(recording.mirror)){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}const appendFrom=!recording.altSplitMode&&!recording.boundaryMode&&completeLines(chunk)?appendRow(recording,active):null;
+    const hardBoundary=consumeHardScreenBoundary(recording,chunk),ok=await new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);},timer=setTimeout(()=>finish(false),5000);try{recording.mirror.write(chunk,()=>finish(true));}catch{finish(false);}}),trackerAfter=installMirrorTrimTracking(recording.mirror),normalAfter=Number(trackerAfter?.normal)||0,alternateAfter=Number(trackerAfter?.alternate)||0;if(!ok||normalAfter>normalBefore||alternateAfter>alternateBefore||!mergeMirrorBuffer(recording,recording.mirror,{hardBoundary,appendFrom,text:chunk})){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}recording.normalTrimSeen=normalAfter;recording.alternateTrimSeen=alternateAfter;}if(switchToFallback){const mirror=recording.mirror;recording.mirror=null;recording.fallbackMode=true;try{mirror?.dispose?.();}catch{}if(!await recording.writer.replace(transcriptText(recording)))return false;recording.fallbackLine={atStart:true};if(fallbackPlain&&!await recording.writer.append(decorateFallback(recording,fallbackPlain,context)))return false;for(let index=fallbackAt+1;index<chunks.length;index++)if(!await this.appendFallbackText(recording,chunks[index]))return false;}if(!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return !recording.failed;
   }
   timestampContextFor(tab) {
     const cfg=this.config.store?.autoSessionLogger||{},settings=getTimestampSettings(cfg.__timestampPending||cfg,String(tab.profile?.id||'')),receivedAt=this.now();
@@ -267,8 +355,40 @@ class Recorder {
       emit(String(data??''),current);
     }
   }
-  queueCommandAnnotation(recording,command) {const annotation='['+new Date().toISOString()+'] [COMMAND] '+command;recording.chain=(recording.chain||Promise.resolve()).then(async()=>{if(recording.mirror){archiveSnapshot(recording);appendArchive(recording,[annotation],[{prefix:'',receivedAt:null}]);recording.activeBaseline=[...(recording.bufferSnapshots?.[recording.activeBufferType]||[])];if(!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return true;}recording.fallbackLine={atStart:true};return recording.writer.append('\r\n'+annotation+'\r\n');});return recording.chain;}
-  async persistRecording(recording) {if(!recording||recording.closed||recording.failed)return false;clearTimeout(recording.persistTimer);recording.persistTimer=null;await (recording.chain||Promise.resolve());if(!recording.mirror)return recording.writer.flush();return recording.writer.replace(transcriptText(recording));}
+  queueCommandAnnotation(recording,command) {const annotation='['+new Date().toISOString()+'] [COMMAND] '+command;recording.chain=(recording.chain||Promise.resolve()).then(async()=>{if(recording.mirror){recording.persistedRows=null;archiveSnapshot(recording);appendArchive(recording,[annotation],[{prefix:'',receivedAt:null}]);recording.activeBaseline=[...(recording.bufferSnapshots?.[recording.activeBufferType]||[])];if(!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return true;}recording.fallbackLine={atStart:true};return recording.writer.append('\r\n'+annotation+'\r\n');});return recording.chain;}
+  persistRecording(recording,snapshot) {
+    if(!recording||recording.closed||recording.failed)return Promise.resolve(false);
+    clearTimeout(recording.persistTimer);recording.persistTimer=null;
+    const checkpoint=async()=>{
+      if(recording.failed)return false;
+      const writer=recording.writer;
+      if(recording.mirror){
+        const start=recording.persistedRows;
+        if(start==null){
+          const text=transcriptText(recording);
+          if(!await writer.replace(text))return false;
+          if(snapshot)snapshot.text=text;
+        }else{
+          const rows=recording.terminalSnapshot.slice(start);
+          if(rows.length){
+            const body=serializeLines(rows,recording.terminalSnapshotMetadata.slice(start));
+            if(!await writer.append(body.join('\r\n')+'\r\n'))return false;
+          }
+          if(snapshot)snapshot.text=transcriptText(recording);
+        }
+        recording.persistedRows=recording.terminalSnapshot.length;
+        if(!snapshot)return true;
+      }
+      if(!await writer.flush())return false;
+      if(snapshot&&!recording.mirror)snapshot.length=writer.position;
+      return true;
+    };
+    // Insert the checkpoint synchronously. A later output event can never
+    // prolong this wait or mutate the captured text/byte limit.
+    const work=(recording.chain||Promise.resolve()).then(checkpoint);
+    recording.chain=work;
+    return work;
+  }
   async captureCurrentTerminal(state) {const recording=state.recording;if(!recording)return false;return this.persistRecording(recording);}
   retireFailedRecording(recording) {
     if(recording.failureCleanup)return recording.failureCleanup;
@@ -293,13 +413,37 @@ class Recorder {
       if(state.sessionKey===key&&state.recording===recording){state.errorCode='WRITE_LOG_FAILED';this._unsubscribeRecording(state);state.previousMode=state.recordingMode;state.savedTranscript=null;state.failedRecovery={file,logHeader:recording.logHeader,cleanup,recording};state.stream=null;state.recording=null;state.outputPath=null;state.recordingMode='none';}
     };let recoveryLine;
     try{const position=mode==='resume'?fs.fstatSync(fd).size:0;if(mode==='resume'&&state.failedRecovery?.file===file){const last=Buffer.alloc(1);if(position&&fs.readSync(fd,last,0,1,position-1)!==1)throw Error('LOG_TAIL_UNREADABLE');recoveryLine={atStart:position===0||last[0]===10};}writer=new OrderedLogFile(fd,file,position,fail);}catch{try{fs.closeSync(fd);}catch{}return {ok:false,code:'WRITE_LOG_FAILED'};}
-    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite __SESSION_SUITE_VERSION__','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
-    const sub=(event,fn)=>{if(event?.subscribe)state.recordingSubscriptions.push(event.subscribe(fn));};sub(session.output$,data=>{if(state.recording===recording&&state.stream===writer)this.queueTerminalOutput(state,data);});let input;try{input=tab.input$;}catch{}sub(input,data=>{if(state.recording!==recording||state.stream!==writer)return;if(committedLoggingConfig(this.config).recordCommands!==true||this.config.store?.autoSessionLogger?.recordCommands!==true){state.command='';return;}for(const c of Buffer.isBuffer(data)?data.toString('utf8'):String(data)){if(c==='\r'||c==='\n'){if(state.command)void this.queueCommandAnnotation(recording,state.command);state.command='';}else if(c==='\b'||c==='\x7f')state.command=state.command.slice(0,-1);else if(c>=' '&&state.command.length<8192)state.command+=c;}});let resize;try{resize=tab.resize$;}catch{}sub(resize,event=>{if(state.recording!==recording||!recording.mirror?.resize)return;recording.chain=recording.chain.then(()=>{try{recording.mirror.resize(Number(event?.columns)||80,Number(event?.rows)||24);}catch{}return true;});});
+    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite __SESSION_SUITE_VERSION__','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,viewPending:null,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
+    const sub=(event,fn)=>{if(event?.subscribe)state.recordingSubscriptions.push(event.subscribe(fn));};sub(session.output$,data=>{if(state.recording===recording&&state.stream===writer)this.queueTerminalOutput(state,data);});let input;try{input=tab.input$;}catch{}sub(input,data=>{if(state.recording!==recording||state.stream!==writer)return;if(committedLoggingConfig(this.config).recordCommands!==true||this.config.store?.autoSessionLogger?.recordCommands!==true){state.command='';return;}for(const c of Buffer.isBuffer(data)?data.toString('utf8'):String(data)){if(c==='\r'||c==='\n'){if(state.command)void this.queueCommandAnnotation(recording,state.command);state.command='';}else if(c==='\b'||c==='\x7f')state.command=state.command.slice(0,-1);else if(c>=' '&&state.command.length<8192)state.command+=c;}});let resize;try{resize=tab.resize$;}catch{}sub(resize,event=>{if(state.recording!==recording||!recording.mirror?.resize)return;recording.chain=recording.chain.then(()=>{recording.reflowPending=true;try{recording.mirror.resize(Number(event?.columns)||80,Number(event?.rows)||24);}catch{}return true;});});
     return {ok:true,path:file};
   }
   writeLog(state,text) {if(!text||!state.recording)return;void state.recording.writer.append(text);}
-  async flushCurrentLog(state,timeout=5000) {
-    const recording=state.recording;if(!recording)return true;const result=await Promise.race([(async()=>{if(!await this.persistRecording(recording))return false;return recording.writer.flush();})(),wait(timeout).then(()=>false)]);return result===true;
+  async viewSessionLog(state,tab) {
+    const key=state.sessionKey,session=state.session,recording=state.recording;
+    const file=state.outputPath||state.lastOutputPath;
+    if(!file)return {ok:false,code:'NO_CURRENT_LOG'};
+    if(state.stopping)return {ok:false,code:'LOG_STOPPING'};
+    if(state.viewPending?.key===key&&state.viewPending.recording===recording)return {ok:false,code:'LOG_BUSY'};
+    const pending=state.viewPending={key,recording};
+    const current=()=>state.viewPending===pending&&this.active.get(tab)===state&&state.sessionKey===key&&state.session===session&&
+      session?.open===true&&!state.stopping&&state.recording===recording&&
+      (state.outputPath||state.lastOutputPath)===file;
+    try{
+      const snapshot=recording?{}:null;
+      if(recording){
+        // The five-second parser watchdog applies to an individual broken
+        // mirror write, never to the aggregate backlog of a healthy stream.
+        let synced=false;
+        try{synced=await this.persistRecording(recording,snapshot);}catch{}
+        if(!synced)return {ok:false,code:'FLUSH_FAILED'};
+      }else if(state.failedRecovery){
+        await state.failedRecovery.cleanup;
+      }
+      if(!current())return {ok:false,code:'SESSION_CHANGED'};
+      return await this.openFreshLogView(file,snapshot,current);
+    }finally{
+      if(state.viewPending===pending)state.viewPending=null;
+    }
   }
   _unsubscribeRecording(state) {for(const s of state.recordingSubscriptions||[])s.unsubscribe();state.recordingSubscriptions=[];state.command='';}
   async finalizeRecording(recording) {if(!recording)return true;if(recording.failed){await this.retireFailedRecording(recording);return false;}if(recording.closed)return true;recording.closed=true;clearTimeout(recording.persistTimer);let ok=true;const tail=recording.decoder?.end()||'';if(tail){if(recording.mirror){if(await this.queueMirrorText(recording,tail,recording.pendingDecodedContext||recording.lastInputContext)===false)ok=false;}else if(await this.queueFallbackText(recording,tail,recording.pendingDecodedContext||recording.lastInputContext)===false)ok=false;}if(await (recording.chain||Promise.resolve())===false)ok=false;clearTimeout(recording.persistTimer);if(recording.mirror&&!await recording.writer.replace(transcriptText(recording)))ok=false;if(!await recording.writer.close())ok=false;if(recording.failed){await this.retireFailedRecording(recording);return false;}try{recording.mirror?.dispose?.();}catch{}return ok;}
@@ -309,7 +453,19 @@ class Recorder {
   }
   async manualStart(state,tab) {if(state.stream)return {ok:false,code:'CURRENT_LOG_ACTIVE'};if(state.stopping)return {ok:false,code:'LOG_STOPPING'};if(state.busy)return {ok:false,code:'LOG_BUSY'};state.busy=true;const key=state.sessionKey;try{if(state.failedRecovery)await state.failedRecovery.cleanup;if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};let dialog=this.electron.dialog;if(!dialog?.showSaveDialog)try{dialog=require('electron').dialog;}catch{}if(!dialog?.showSaveDialog)return {ok:false,code:'SAVE_DIALOG_UNAVAILABLE'};const result=await dialog.showSaveDialog({title:suiteI18n.t('Save current session log',this.config),defaultPath:uniqueLogPath(this.getDirectory(tab)||this.directoryStore.home,tab.profile?.name),filters:[{name:suiteI18n.t('Log files',this.config),extensions:['log']}]});if(state.sessionKey!==key||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};if(result?.canceled||!result?.filePath)return {ok:true,canceled:true};return this.startRecordingToPath(state.session,tab,state,result.filePath,'manual');}finally{state.busy=false;}}
   async resume(state,tab) {const file=state.lastOutputPath,key=state.sessionKey;if(!file||!fs.existsSync(file))return {ok:false,code:'NO_PREVIOUS_LOG'};if(state.failedRecovery?.file===file)await state.failedRecovery.cleanup;if(state.sessionKey!==key||state.lastOutputPath!==file||state.session?.open!==true)return {ok:false,code:'SESSION_CHANGED'};return this.startRecordingToPath(state.session,tab,state,file,'resume');}
-  async openFreshLogView(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};try{return this.openLocalPath(await createFreshViewCopy(file));}catch{return {ok:false,code:'OPEN_FAILED'};}}
+  async openFreshLogView(file,snapshot,current=()=>true) {
+    if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};
+    let copy;
+    try{copy=await createFreshViewCopy(file,snapshot);}
+    catch{return {ok:false,code:'SNAPSHOT_FAILED'};}
+    if(!current()){
+      removeView(path.dirname(copy),Infinity);
+      return {ok:false,code:'SESSION_CHANGED'};
+    }
+    const result=await this.openLocalPath(copy);
+    if(!result.ok)removeView(path.dirname(copy),Infinity);
+    return result;
+  }
   async openLocalPath(file) {if(!file||!fs.existsSync(file))return {ok:false,code:'NO_CURRENT_LOG'};let shell=this.electron.shell;if(!shell?.openPath)try{shell=require('electron').shell;}catch{}if(!shell?.openPath)return {ok:false,code:'NO_SHELL'};try{const message=await shell.openPath(file);return message?{ok:false,code:'OPEN_FAILED'}:{ok:true};}catch{return {ok:false,code:'OPEN_FAILED'};}}
 }
 module.exports={Recorder,DirectoryStore,profileDirectoryKey:identity,retiredAliases,committedLoggingConfig,queueLoggingWrite,OrderedLogFile,defaults,uniqueLogPath,profileLogTag,filename,extractTerminalLines,createTerminalMirror,mergeTerminalLines,mergeMutableTerminalLines,linesAfterBaseline,splitMirrorText,splitMirrorWrites,consumeHardScreenBoundary,hasHardScreenBoundary,ensureMirrorCapacity,installMirrorTrimTracking,transcriptText,createFreshViewCopy};

@@ -58,6 +58,67 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await page.setViewportSize({width:800,height:650});assert(await page.locator('.tsm2-forward-dialog').evaluate(el=>el.getBoundingClientRect().right<=innerWidth&&el.getBoundingClientRect().left>=0));
  await page.getByRole('button',{name:'关闭',exact:true}).last().click();
  await page.setViewportSize({width:1160,height:840});
+ // All three view buttons share one pending state per connection, even when
+ // two windows share the same profile. No real file or SSH connection is used.
+ await page.evaluate(()=>{
+  window.logCalls=[];window.finishViews={};
+  const sessions=['a','b'].map(sessionKey=>({sessionKey,outputPath:sessionKey+'.log',recording:true,recordingMode:'automatic'}));
+  const bridge={apiVersion:2,getCurrentSessionStatus:()=>({ok:true,sessions}),
+   logView:(_,key)=>{logCalls.push('view-'+key);return new Promise(done=>finishViews[key]=done);},
+   logStop:async(_,key)=>{logCalls.push('stop-'+key);return {ok:true};},
+   openSessionDirectory:async(_,key)=>{logCalls.push('dir-'+key);return {ok:true};}};
+  svc.logger={bridge,describeTab:t=>sessions[app.tabs.indexOf(t)]||null};
+  config.store.sessionManager.sessionInfoExpanded=true;svc.expandedWindowProfiles=new Set(['api']);
+  svc.refreshConnections(false);svc.render();
+ });
+ const info=page.locator('.tsm2-current-log'),infoView=info.getByRole('button',{name:'打开本次连接最近的日志文件'});
+ const windowA=page.locator('.tsm2-window-row[data-session-key="a"]');
+ await infoView.click();
+ await windowA.locator('button[aria-busy=true]').waitFor({timeout:3000});
+ assert(await infoView.isDisabled());assert(await windowA.locator('button[aria-busy=true]').isDisabled());
+ assert.equal(await info.locator('.tsm2-current-log-status').textContent(),'正在准备日志');
+ await page.evaluate(()=>svc.runWindowLogAction(tab,'view'));
+ await info.getByRole('button',{name:'打开本次日志所在目录'}).click();
+ await info.getByRole('button',{name:'控制当前终端日志'}).click();
+ assert.deepEqual(await page.evaluate(()=>logCalls),['view-a','dir-a','stop-a']);
+ await page.evaluate(async()=>{await svc.showProfileLogDialog(tab.profile);});
+ const logDialog=page.locator('.tsm2-dialog'),dialogView=logDialog.getByRole('button',{name:'查看日志',exact:true});
+ assert(await dialogView.isDisabled());
+ assert.equal(await logDialog.getByRole('status').textContent(),'正在准备日志');
+ await logDialog.locator('select').selectOption('b');assert(await dialogView.isEnabled());
+ await dialogView.click();assert(await dialogView.isDisabled());
+ await logDialog.locator('select').selectOption('a');
+ await page.evaluate(()=>finishViews.b({ok:true}));
+ assert(await dialogView.isDisabled(),'A different window completing must not release this pending view');
+ await logDialog.getByRole('button',{name:'关闭',exact:true}).last().click();
+ await page.evaluate(()=>finishViews.a({ok:true}));
+ await page.waitForFunction(()=>!svc.logDialogUpdates.size&&!svc.logViewsPending.size);
+ assert.equal(await info.locator('.tsm2-current-log-status').textContent(),'自动记录中');
+ assert(await infoView.isEnabled());assert.equal(await logDialog.count(),0);
+ await page.evaluate(()=>{config.store.sessionManager.language='en-US';svc.render();});
+ await windowA.getByRole('button',{name:'View the latest log for this window'}).click();
+ assert.equal(await info.locator('.tsm2-current-log-status').textContent(),'Preparing log');
+ await page.evaluate(()=>finishViews.a({ok:false,code:'FLUSH_FAILED'}));
+ assert.match(await page.locator('.tsm2-status').textContent(),/sync the log/);
+ await page.evaluate(async()=>{await svc.showProfileLogDialog(tab.profile);});
+ await logDialog.getByRole('button',{name:'View Log',exact:true}).click();
+ await page.evaluate(()=>finishViews.a({ok:false,code:'SNAPSHOT_FAILED'}));
+ assert.match(await logDialog.locator('.tsm2-error').textContent(),/create the log snapshot/);
+ await logDialog.getByRole('button',{name:'View Log',exact:true}).click();
+ await logDialog.getByRole('button',{name:'Close',exact:true}).last().click();
+ await page.evaluate(()=>finishViews.a({ok:true}));
+ await page.waitForFunction(()=>!svc.logDialogUpdates.size&&!svc.logViewsPending.size);
+ assert.equal(await logDialog.count(),0,'A late view must not reopen a closed dialog');
+ for(const language of ['en-US','zh-CN']){
+  const messages=await page.evaluate(value=>{
+   config.store.sessionManager.language=value;
+   return ['FLUSH_FAILED','SNAPSHOT_FAILED','OPEN_FAILED','NO_SHELL','NO_CURRENT_LOG','NO_ACTIVE_SESSION','SESSION_CHANGED','LOG_BUSY','LOG_STOPPING'].map(code=>svc.logActionFailureMessage({code}));
+  },language);
+  assert.equal(new Set(messages).size,messages.length);
+  assert(messages.every(text=>!/[A-Z]+_[A-Z]+/.test(text)&&/[\u3400-\u9fff]/.test(text)===(language==='zh-CN')));
+ }
+ await page.evaluate(()=>{svc.notify('');svc.logger=null;svc.expandedWindowProfiles.clear();config.store.sessionManager.sessionInfoExpanded=false;svc.render();});
+ console.log('PASS per-window pending log views across three entry points, independent controls, deferred results and bilingual errors');
  for(const [key,zh,en] of [['liquidGlass','流动玻璃','Liquid Glass'],['modernGradient','现代渐变','Modern Gradient']]){
   await page.evaluate(()=>{config.store.sessionManager.language='zh-CN';svc.showAppearanceDialog()});
   assert.equal(await page.locator('.tsm2-theme-choice').count(),8);

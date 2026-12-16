@@ -4,15 +4,17 @@
 
 在 Tabby 侧栏管理会话和分组，按窗口控制 SSH 日志，检查端口转发，切换八套主题。打开 **设置 → 会话管理套件**，可以在“常规”“日志”和“外观”三个页签中调整设置。界面支持简体中文和英文。
 
-## 4.1.6-beta.4 跨平台测试版
+## 4.1.6-beta.5 跨平台测试版
 
-本版调整了时间戳总开关。Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。
+本版修复了持续输出时从“会话信息”查看日志可能在 5 秒后报错的问题。Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
 - 端口检查保留 Windows 排除范围查询。macOS 和 Linux 可分别借助 `lsof` 和 `ss` 补充占用进程信息。工具缺失或权限不足时，仍显示可确认的本地绑定结果。
 
 ## SSH 日志
+
+**边记录边查看。** 在“会话信息”中点击“查看”，插件会为当前窗口生成独立快照，内容截至点击时已收到的输出。准备期间显示“正在准备日志”，同一窗口的重复点击不会再打开一份。后续输出继续写入原日志。要看新内容，等准备完成后再点一次“查看”。
 
 **一键开启或关闭所有会话的时间戳。** 在“日志”中打开“时间戳”右侧的总开关，所有 SSH 会话都会启用时间戳。你可以在每个会话右侧单独禁用或重新启用。总开关默认关闭。关掉后所有会话都不带时间戳，再次开启会清除之前的单会话例外。默认日志示例如下。
 
@@ -33,12 +35,12 @@
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 请避免重复加载同名旧插件或独立日志插件。详见[安装与回退至 4.1.5](docs/INSTALL.md)。
@@ -51,7 +53,7 @@ npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exac
 - 选择会话或窗口检查端口转发，导入和导出会话，创建和恢复安全备份。
 - 在 11–22 px 之间调整侧栏字体，切换固定和浮动模式，选择是否同步 Tabby 主界面与终端配色。禁用或卸载前可恢复同步前的主题与配色。
 
-4.1.4 引入的 XTerm 镜像解析仍处理 Unicode、清屏、全屏程序和重复输出。“查看”会打开独立快照，再次点击即可获取更新后的内容。更多历史变更见[版本记录](CHANGELOG.md)。
+4.1.4 引入的 XTerm 镜像解析仍处理 Unicode、清屏、全屏程序和重复输出。更多历史变更见[版本记录](CHANGELOG.md)。
 
 ## 验证与数据行为
 

@@ -2151,6 +2151,38 @@
     "日志操作正在进行，请稍后重试。",
     "A logging action is in progress. Try again shortly."
   ],
+  "正在准备日志": [
+    "正在准备日志",
+    "Preparing log"
+  ],
+  "日志同步失败，请检查磁盘空间和目录权限后重试。": [
+    "日志同步失败，请检查磁盘空间和目录权限后重试。",
+    "Could not sync the log. Check disk space and folder permissions, then retry."
+  ],
+  "无法生成日志副本，请检查临时目录权限和磁盘空间。": [
+    "无法生成日志副本，请检查临时目录权限和磁盘空间。",
+    "Could not create the log snapshot. Check temporary folder permissions and disk space."
+  ],
+  "系统无法打开文件或目录，请检查访问权限和默认打开程序。": [
+    "系统无法打开文件或目录，请检查访问权限和默认打开程序。",
+    "The system could not open the file or folder. Check access permissions and the default application."
+  ],
+  "此环境不支持通过系统打开文件或目录。": [
+    "此环境不支持通过系统打开文件或目录。",
+    "Opening files or folders through the system is unavailable in this environment."
+  ],
+  "找不到本次连接的日志文件。": [
+    "找不到本次连接的日志文件。",
+    "No log file was found for this connection."
+  ],
+  "当前 SSH 连接未就绪，请连接后重试。": [
+    "当前 SSH 连接未就绪，请连接后重试。",
+    "The SSH connection is not ready. Connect and try again."
+  ],
+  "连接或日志文件已更换，请重试。": [
+    "连接或日志文件已更换，请重试。",
+    "The connection or log file changed. Please try again."
+  ],
   "日志操作失败。": [
     "日志操作失败。",
     "Logging action failed."

@@ -1,4 +1,4 @@
-/* Tabby Session Suite 4.1.6-beta.4: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
+/* Tabby Session Suite 4.1.6-beta.5: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
 'use strict';
 const core=require('tabby-core'),coreAngular=require('@angular/core'),common=require('@angular/common');
 const loggerModule=require('./logging'),suiteI18n=require('./i18n'),forwardCheckUI=require('./forward-check-ui');
@@ -884,6 +884,7 @@ class SessionManagerService {
     if (info.stopping) return this.t('正在停止…');
     if (info.errorCode === 'INVALID_LOG_DIRECTORY') return this.t('日志目录无效');
     if (info.errorCode) return info.errorCode === 'CREATE_LOG_FAILED' ? this.t('无法创建日志') : this.t('写入失败');
+    if (this.logViewsPending?.has(info.sessionKey)) return this.t('正在准备日志');
     if (info.recording) return info.recordingMode === 'automatic' ? this.t('自动记录中') : this.t('手动记录中');
     return info.temporarilyStopped ? this.t('本次已停止') : this.t('未记录');
   }
@@ -941,7 +942,8 @@ class SessionManagerService {
     const actions = document.createElement('span'); actions.className = 'tsm2-window-actions';
     const toggle = this.createButton(info && info.recording ? this.t('停止') : this.t('记录'), this.t('控制此窗口日志'), () => this.runWindowLogAction(tab, info && info.recording ? 'stop' : info && info.lastOutputPath ? 'resume' : 'start'), 'tsm2-window-link');
     toggle.disabled = !info || !!info.stopping || !!(this.logBusy && this.logBusy.has(info.sessionKey));
-    const view = this.createButton(this.t('查看'), this.t('查看此窗口最近日志'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-window-link'); view.disabled = !info || !(info.outputPath || info.lastOutputPath);
+    const view = this.createButton(this.t('查看'), this.t('查看此窗口最近日志'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-window-link');
+    this.updateLogViewButton(view, info);
     const reconnect=this.createButton(this.t('重新连接'),this.t('重新连接此窗口'),()=>this.runWindowConnectionAction(item,'reconnect'),'tsm2-window-link');const close=this.createButton(this.t('关闭'),this.t('关闭此窗口'),()=>this.runWindowConnectionAction(item,'close'),'tsm2-window-link');reconnect.disabled=!this.reconnectMethodForTab(tab)||!!this.windowConnectionBusy?.has(tab);close.disabled=!!this.windowConnectionBusy?.has(tab);actions.append(toggle, view, reconnect, close); bottom.append(time, actions); row.append(top, address, bottom);
     row.addEventListener('click', event => { if (!event.target.closest('button')) this.focusWindow(item); });
     container.appendChild(row);
@@ -965,7 +967,7 @@ class SessionManagerService {
     const expanded = !!this.getStateStore().sessionInfoExpanded;
     const selected = tab && tab.profile || this.profiles.find(profile => String(profile.id) === this.activeProfileId);
     const conflict = this.logger && this.logger.bridgeConflict;
-    const signature = JSON.stringify([expanded, selected, info, tab && this.windowNumber(tab), !!conflict, this.config.store.language, this.getStateStore().language, info && !!(this.logBusy && this.logBusy.has(info.sessionKey))]);
+    const signature = JSON.stringify([expanded, selected, info, tab && this.windowNumber(tab), !!conflict, this.config.store.language, this.getStateStore().language, this.logBusy?.has(info?.sessionKey), this.logViewsPending?.has(info?.sessionKey)]);
     if (section._contentSignature === signature) return;
     section._contentSignature = signature;
     const scroll = section.querySelector('.tsm2-info-body')?.scrollTop || 0;
@@ -986,7 +988,8 @@ class SessionManagerService {
     const actions = document.createElement('div'); actions.className = 'tsm2-log-action-grid';
     const main = this.createButton(info && info.recording ? this.t('停止') : path ? this.t('继续记录') : this.t('记录'), this.t('控制当前终端日志'), () => this.runWindowLogAction(tab, info && info.recording ? 'stop' : path ? 'resume' : 'start'), 'tsm2-primary tsm2-log-main');
     main.disabled = !info || !!info.stopping || !!(this.logBusy && this.logBusy.has(info.sessionKey));
-    const view = this.createButton(this.t('查看'), this.t('打开本次连接最近的日志文件'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-secondary'); view.disabled = !path;
+    const view = this.createButton(this.t('查看'), this.t('打开本次连接最近的日志文件'), () => this.runWindowLogAction(tab, 'view'), 'tsm2-secondary');
+    this.updateLogViewButton(view, info);
     const folder = this.createButton(this.t('目录'), this.t('打开本次日志所在目录'), () => this.runWindowLogAction(tab, 'directory'), 'tsm2-secondary'); folder.disabled = !info;
     actions.append(main, view, folder);
     if (info && !info.recording && path) { const fresh = this.createButton(this.t('新建'), this.t('为当前连接选择新的日志文件'), () => this.runWindowLogAction(tab, 'start'), 'tsm2-secondary'); fresh.disabled = !!info.stopping || !!(this.logBusy && this.logBusy.has(info.sessionKey)); actions.appendChild(fresh); }
@@ -1028,22 +1031,52 @@ class SessionManagerService {
     if (force || signature !== this.windowLogSignature) { this.windowLogSignature = signature; this.scheduleSearchTreeRefresh(); }
   }
 
+  updateLogViewButton(button, info) {
+    const pending = !!this.logViewsPending?.has(info?.sessionKey);
+    button.disabled = pending || !info || !!info.stopping || !(info.outputPath || info.lastOutputPath);
+    button.setAttribute('aria-busy', String(pending));
+  }
+
+  async requestLogView(bridge, reference, key, reportError) {
+    // Share pending views across all entry points without locking stop or directory actions.
+    this.logViewsPending ||= new Set();
+    if (this.logViewsPending.has(key)) return;
+    const refresh = () => {
+      if (this.destroyed) return;
+      this.updateUnifiedLogUI(true);
+      for (const update of this.logDialogUpdates || []) update();
+    };
+    this.logViewsPending.add(key);
+    try {
+      const pending = bridge.logView(reference, key);
+      refresh();
+      const result = await pending;
+      if (!result?.ok && !result?.canceled) throw Error(this.logActionFailureMessage(result));
+    } catch (error) {
+      if (!this.destroyed) reportError(this.t(error?.message || '日志操作失败。'));
+    } finally {
+      this.logViewsPending.delete(key);
+      refresh();
+    }
+  }
+
   async runWindowLogAction(tab, action) {
     const info = this.tabLogInfo(tab), bridge = this.logger && this.logger.bridge;
     if (!info || !bridge) throw new Error(this.t('此连接尚未就绪，或独立日志插件仍在运行；请检查插件部署。'));
+    if (action === 'view') {
+      if (typeof bridge.logView !== 'function') throw Error(this.t('当前日志接口不支持此操作。'));
+      return this.requestLogView(bridge, this.logProfileReference(tab.profile), info.sessionKey, message => this.notify(message, 'error'));
+    }
     if (!this.logBusy) this.logBusy = new Set();
     if (this.logBusy.has(info.sessionKey)) return;
     this.logBusy.add(info.sessionKey);
     try {
       const reference = this.logProfileReference(tab.profile);
-      const calls = { start: 'logStart', stop: 'logStop', resume: 'logResume', view: 'logView', directory: 'openSessionDirectory' };
+      const calls = { start: 'logStart', stop: 'logStop', resume: 'logResume', directory: 'openSessionDirectory' };
       const method = calls[action]; if (!method || typeof bridge[method] !== 'function') throw new Error(this.t('当前日志接口不支持此操作。'));
       const promise = bridge[method](reference, info.sessionKey); this.updateUnifiedLogUI(true);
       const result = await promise;
-      if (!result || !result.ok) {
-        const labels = { SESSION_CHANGED: this.t('原连接已经重连或关闭，请重新选择窗口。'), NO_PREVIOUS_LOG: this.t('上次日志不存在，请选择新日志文件。'), FILE_ALREADY_EXISTS: this.t('此文件已存在，请选择新文件名。'), WRITE_LOG_FAILED: this.t('日志写入失败，请检查磁盘空间及目录权限。'), LOG_STOPPING: this.t('日志正在结束，请稍后重试。'), LOG_BUSY: this.t('日志操作正在进行，请稍后重试。') };
-        throw new Error(labels[result && result.code] || this.logActionFailureMessage(result));
-      }
+      if (!result?.ok && !result?.canceled) throw new Error(this.logActionFailureMessage(result));
     } catch (error) { this.notify(String(this.t(error.message) || this.t('日志操作失败。')), 'error'); }
     finally { this.logBusy.delete(info.sessionKey); this.updateUnifiedLogUI(true); }
   }
@@ -1627,11 +1660,74 @@ class SessionManagerService {
   showPortConfigPreview(p,rules,sourceLabel='',readonly=false,initialMode='replace',invalid=[]) {const ref=this._dialog(this.t('端口配置')),list=this._el('div','tsm2-forward-editor'),rows=[];const add=raw=>{const item=this._el('div','tsm2-forward-edit-row'),type=this.select(['Local','Remote','Dynamic'].map(value=>({value,label:value})),raw?.type||'Local'),host=this.input('text',raw?.host||'127.0.0.1'),port=this.input('number',raw?.port||''),target=this.input('text',raw?.targetAddress||''),targetPort=this.input('number',raw?.targetPort||'');const row={item,type,host,port,target,targetPort};item.append(type,host,port,target,targetPort,this.createButton('×',this.t('删除'),()=>{item.remove();rows.splice(rows.indexOf(row),1);}));rows.push(row);list.append(item);};rules.forEach(add);if(readonly){list.querySelectorAll('input,select,button').forEach(e=>e.disabled=true);ref.body.append(list);return ref;}for(const message of invalid)ref.body.append(this._el('p','tsm2-error',message));ref.body.append(list,this.createButton('+',this.t('新建'),()=>add(),'tsm2-secondary'));const mode=this.addField(ref.body,this.t('导入方式'),this.select([{value:'replace',label:this.t('覆盖')},{value:'add',label:this.t('增加')}],initialMode));const conflict=this.addField(ref.body,this.t('重复会话处理'),this.select([{value:'skip',label:this.t('跳过')},{value:'replace',label:this.t('覆盖')}],'skip'));ref.footer.prepend(this.createButton(this.t('保存'),this.t('保存'),async()=>{await this.applyPortConfig(p,rows.map(r=>({type:r.type.value,host:r.host.value,port:r.port.value,targetAddress:r.target.value,targetPort:r.targetPort.value})),mode.value,conflict.value);ref.overlay.remove();},'tsm2-primary'));return ref;}
   getSessionLogBridge() {const candidate=this.logger?.bridge||(typeof globalThis!=='undefined'?globalThis.__tabbySessionLogManagerBridge:null);return candidate?.apiVersion===2?candidate:null;}
   logProfileReference(p) {const o=this.effectiveConnectionOptions(p);return {id:String(p.id||''),type:p.type,name:p.name,host:o.host||'',port:o.port||22,user:o.user||''};}
-  logActionFailureMessage(result) {return this.t('日志操作未完成，未改写日志管理器设置。')+(result?.code?' '+result.code:'');}
+  logActionFailureMessage(result) {
+    const messages={
+      FLUSH_FAILED:this.t('日志同步失败，请检查磁盘空间和目录权限后重试。'),
+      SNAPSHOT_FAILED:this.t('无法生成日志副本，请检查临时目录权限和磁盘空间。'),
+      OPEN_FAILED:this.t('系统无法打开文件或目录，请检查访问权限和默认打开程序。'),
+      NO_SHELL:this.t('此环境不支持通过系统打开文件或目录。'),
+      NO_CURRENT_LOG:this.t('找不到本次连接的日志文件。'),
+      NO_ACTIVE_SESSION:this.t('当前 SSH 连接未就绪，请连接后重试。'),
+      SESSION_CHANGED:this.t('连接或日志文件已更换，请重试。'),
+      NO_PREVIOUS_LOG:this.t('上次日志不存在，请选择新日志文件。'),
+      FILE_ALREADY_EXISTS:this.t('此文件已存在，请选择新文件名。'),
+      WRITE_LOG_FAILED:this.t('日志写入失败，请检查磁盘空间及目录权限。'),
+      LOG_STOPPING:this.t('日志正在结束，请稍后重试。'),
+      LOG_BUSY:this.t('日志操作正在进行，请稍后重试。')
+    };
+    if(Object.hasOwn(messages,result?.code))return messages[result.code];
+    return this.t('日志操作未完成，未改写日志管理器设置。')+(result?.code?' '+result.code:'');
+  }
   createLogDialogText(text,cls='tsm2-help') {return this._el('div',cls,text);}
   getProfileLogMenuItems(p) {const b=this.getSessionLogBridge();return [{label:this.t('会话日志'),action:()=>this.showProfileLogDialog(p)},{label:this.t('开启自动日志'),disabled:!b?.setProfileEnabled,action:()=>b.setProfileEnabled(this.logProfileReference(p),true)},{label:this.t('关闭自动日志'),disabled:!b?.setProfileEnabled,action:()=>b.setProfileEnabled(this.logProfileReference(p),false)}];}
   showSaveOutputGuide() {const ref=this._dialog(this.t('会话日志'));ref.body.append(this._el('p',null,this.t('当前日志接口不支持此操作。')));return ref;}
-  async showProfileLogDialog(p) {const b=this.getSessionLogBridge();if(!b)return this.showSaveOutputGuide();const ref=this._dialog(this.t('日志控制：')+this.profileName(p)),reference=this.logProfileReference(p),status=await b.getCurrentSessionStatus(reference),sessions=status?.sessions||[],selector=this.addField(ref.body,this.t('当前 SSH 连接'),this.select(sessions.map((s,i)=>({value:s.sessionKey,label:this.t('窗口 ')+(i+1)})),sessions[0]?.sessionKey)),details=this._el('p');ref.body.append(details);const update=()=>{const s=sessions.find(s=>s.sessionKey===selector.value);details.textContent=s?(s.outputPath||s.lastOutputPath||this.t('当前未记录')):this.t('当前没有已连接的 SSH 终端。');};selector.addEventListener('change',update);update();for(const [label,method]of [['Log Start','logStart'],['Log Stop','logStop'],['继续记录','logResume'],['Log View','logView'],['Log Directory','openProfileDirectory']]){const button=this.createButton(this.t(label),this.t(label),async()=>{const result=await b[method](reference,selector.value);if(!result?.ok&&!result?.canceled)throw Error(this.logActionFailureMessage(result));ref.overlay.remove();await this.showProfileLogDialog(p);},'tsm2-secondary');button.disabled=!sessions.length&&method!=='openProfileDirectory';ref.footer.prepend(button);}return ref;}
+  async showProfileLogDialog(p,selectedKey) {
+    const bridge=this.getSessionLogBridge();if(!bridge)return this.showSaveOutputGuide();
+    const ref=this._dialog(this.t('日志控制：')+this.profileName(p)),reference=this.logProfileReference(p);
+    const status=await bridge.getCurrentSessionStatus(reference),sessions=status?.sessions||[];
+    if(!ref.overlay.isConnected)return ref;
+    const initial=sessions.find(s=>s.sessionKey===selectedKey)||sessions[0];
+    const choices=sessions.map((s,i)=>({value:s.sessionKey,label:this.t('窗口 ')+(i+1)}));
+    const selector=this.addField(ref.body,this.t('当前 SSH 连接'),this.select(choices,initial?.sessionKey));
+    const details=this._el('p'),progress=this.createLogDialogText('');
+    progress.setAttribute('role','status');
+    ref.body.append(details,progress);
+    // Selection can change before the old request settles. Derive disabled
+    // state from the selected session instead of a single button's promise.
+    const view=this._el('button','tsm2-secondary',this.t('Log View'));
+    view.type='button';
+    const update=()=>{
+      const selected=sessions.find(s=>s.sessionKey===selector.value);
+      details.textContent=selected?(selected.outputPath||selected.lastOutputPath||this.t('当前未记录')):this.t('当前没有已连接的 SSH 终端。');
+      this.updateLogViewButton(view,selected);
+      progress.textContent=this.logViewsPending?.has(selector.value)?this.t('正在准备日志'):'';
+    };
+    view.addEventListener('click',()=>{
+      if(view.disabled)return;
+      const key=selector.value;
+      ref.body.querySelector('.tsm2-error')?.remove();
+      void this.requestLogView(bridge,reference,key,message=>{
+        if(ref.overlay.isConnected&&selector.value===key)this.inlineDialogError(ref.body,message);
+      });
+    });
+    selector.addEventListener('change',()=>{ref.body.querySelector('.tsm2-error')?.remove();update();});
+    this.logDialogUpdates||=new Set();
+    this.logDialogUpdates.add(update);
+    ref.closed.then(()=>this.logDialogUpdates.delete(update));
+    update();
+    for(const [label,method]of [['Log Start','logStart'],['Log Stop','logStop'],['继续记录','logResume'],['Log View','logView'],['Log Directory','openProfileDirectory']]){
+      if(method==='logView'){ref.footer.prepend(view);continue;}
+      const button=this.createButton(this.t(label),this.t(label),async()=>{
+        const result=await bridge[method](reference,selector.value);
+        if(!result?.ok&&!result?.canceled)throw Error(this.logActionFailureMessage(result));
+        if(method==='openProfileDirectory'||!ref.overlay.isConnected)return;
+        ref.overlay.remove();
+        await this.showProfileLogDialog(p,selector.value);
+      },'tsm2-secondary');
+      button.disabled=!sessions.length&&method!=='openProfileDirectory';ref.footer.prepend(button);
+    }
+    return ref;
+  }
   applyAppearance() {const surfaces=typeof document==='undefined'?[]:[this.getRoot(),...document.querySelectorAll('.tsm2-overlay,.tsm2-menu')];surfaces.filter(Boolean).forEach(node=>this.applyThemeToSurface(node));this.hostThemeSync?.applyUI(this.themePreset);}
 
 }

@@ -1,5 +1,13 @@
 # Changelog / 版本记录
 
+## 4.1.6-beta.5
+
+- 修复持续输出时点击“会话信息 → 查看”可能在 5 秒后误报 `FLUSH_FAILED` 的问题。插件等待处理点击前已收到的输出并生成独立快照，后续输出继续写入原日志。
+- 同一窗口准备快照期间显示“正在准备日志”并阻止重复查看。连接或录制文件发生变化时，取消旧请求。日志写入或同步、生成快照和调用系统查看器失败时分别提示原因。
+- 保留 beta.4 的时间戳总开关、单会话例外和自定义格式。查看快照不会改变这些设置。
+
+Viewing an active log in Session Info now waits for output received up to the click, even when processing takes longer than five seconds. Later output continues to the original log. “Preparing log” indicates a pending request. Duplicate requests for that window are suppressed, and changing the connection or recording file cancels the pending view. Separate messages identify write or sync errors, snapshot creation failures and viewer errors. Timestamp behavior is unchanged from beta.4.
+
 ## 4.1.6-beta.4
 
 - 时间戳总开关默认关闭。每次打开都为全部 SSH 会话启用时间戳，包括已连接的窗口、临时会话和新会话。可按会话单独关闭或重新打开。关闭总开关会禁用全部会话并清除例外。

@@ -1,4 +1,20 @@
-# 4.1.6-beta.4 开发交接
+# 4.1.6-beta.5 开发交接
+
+2026-12-16。本次沿用 beta.4 的时间戳总开关规则，修复活动 SSH 会话持续输出时点击“查看”误报 `FLUSH_FAILED`。当前仅准备本地测试版，正式发布基线仍为 4.1.5。需要单独验收 beta.5。
+
+## 活动日志查看
+
+- **复现条件**  旧版将整个输出队列的解析、写入和同步与 5 秒定时器竞速。突发 6,880 行时，健康的队列也会超时。等待队列排空后原文件内容完整。单次 XTerm 写入丢失回调仍有独立的超时和降级保护。
+- **点击边界**  `src/logger/logging-core.js` 中的 `viewSessionLog` 调用 `persistRecording`，同步将检查点插入当前记录队列。后续输出排在检查点之后。镜像模式保留该时刻的不可变文本，追加模式按已同步的字节长度读取。生成副本和调用系统查看器都在队列之外。设置页浏览历史文件仍走磁盘复制。
+- **并发和错误**  同一连接同时只准备一个副本。停止、重连、关闭、重新录制和恢复后应丢弃失效请求。真实同步失败、临时副本失败、系统打开失败分别返回 `FLUSH_FAILED`、`SNAPSHOT_FAILED`、`OPEN_FAILED`。后两种失败不会改变录制状态。
+- **吞吐量**  普通 CRLF 整行可在时间戳前缀一致且屏幕允许追加时合批，单批最多 64 Ki 个字符。增量写入按已经保存的行数追加。控制序列、软换行、重排、命令注记和备用屏幕需要重新核对屏幕内容。局部滚动区不能合批，否则固定行上的中间帧可能被覆盖。请保留 `verification/browser/timestamp-xterm.cjs` 对 X、Y 两次输出的断言。
+- **界面**  `src/suite-features.methods` 和 `src/session-ui.methods` 在会话信息、打开的窗口和会话日志弹窗共用按连接区分的等待状态。提示由 `src/shared/locales.json` 提供。等待期间仍可切换窗口、停止记录或打开目录。
+
+## 复验 beta.5
+
+在 Node.js 24 下执行 `node scripts/build.cjs` 和 `node scripts/seal-local-candidate.cjs`，用 `node verification/live-log-view.cjs` 单测超时、快照边界、失败恢复和连接更换。再执行 `node scripts/verify.cjs`、下文的界面验证及 `node scripts/prepare-local-candidate.cjs --destination <新目录>`。参见[本版验证记录](VALIDATION-v4.1.6.md)。安装时先关闭 Tabby，备份插件和配置，并保留之前的本地 TGZ 以便回退。实际 SSH 和系统查看器的验收结果须另行记录。
+
+## 4.1.6-beta.4 时间戳开关历史
 
 2026-12-16。本次测试版取代 4.1.6-beta.3 和由它生成的未发布 4.1.6 封包。发布基线仍为 4.1.5。新行为需要独立验收，不能复用旧版验收和封包证明。
 
@@ -19,7 +35,7 @@
 - `src/suite-features.methods` 兼容旧串口 `device` 字段，传给宿主时转换为 `port`。批量连接逐项复核生产确认要求。批量和单项编辑共享写入队列，保存失败时只撤回仍与本次写入相同的字段。
 - macOS 默认快捷键为 ⌘+⌥+S。Windows 和 Linux 保持 Ctrl+Alt+S。端口诊断优先确认本地绑定结果，系统工具或权限不足时允许缺少进程详情。
 
-## 复验
+## 旧版复验流程和通用环境
 
 使用 Node.js 24 和 npm 11。维护源码在 `src/`。下面的检查适用于公开源码。正式构建已封存，重新构建后核对差异即可。保留 `verified-candidate.json` 中的验收版摘要。
 
@@ -35,7 +51,7 @@ npx --no-install playwright install chromium
 
 重点回归位于 `verification/log-directory-isolation.cjs`、`suite-settings.cjs`、`serial-profile.cjs` 和 `desktop-paths.cjs`。核心脚本由 `scripts/verify.cjs` 自动收集。界面测试使用模拟宿主，解析器在 Node 中运行。两者均不能代替原生验收。
 
-## 版本交接
+## beta.3 与旧正式封包交接
 
 1. 跨平台测试分支为 `codex/cross-platform`。验收构建是 `e26e395`，[第 19 次运行](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021)的四台测试机生成了同一份 TGZ。
 2. 正式版保留验收包的全部运行逻辑，仅替换了两个版本标识。自动化运行中的浏览器页面均使用模拟宿主。Windows 原生验收来自维护者对测试版的实际使用反馈。

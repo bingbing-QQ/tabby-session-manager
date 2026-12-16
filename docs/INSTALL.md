@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 安装或升级至 4.1.6-beta.4 / Install or upgrade to 4.1.6-beta.4
+## 安装或升级至 4.1.6-beta.5 / Install or upgrade to 4.1.6-beta.5
 
 最低 Tabby 版本为 1.0.238。本轮测试版未发布至 npm，macOS 和 Linux 暂为实验性支持。
 
@@ -20,12 +20,12 @@ Replace the example path with the local archive path. Keep the archive in place 
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ### 手动安装 ZIP / Manual ZIP
@@ -49,6 +49,18 @@ If the old configuration has no saved master switch, timestamps start off. Enabl
 
 Reopen Tabby and check the default and profile directories in **Settings → Session Suite → Logging**. After syncing, reselect incompatible paths. See [timestamps](TIMESTAMPS.md) and [compatibility](COMPATIBILITY.md).
 
+### 检查日志查看功能 / Check active log viewing
+
+在持续输出且正在记录的测试 SSH 窗口中点击 **会话信息 → 查看**。出现“正在准备日志”时请等待。快照打开后，确认原日志继续增长。再次查看时应能看到后续输出，第一份快照内容应保持不变。升级自 beta.4 的用户无需为此重设时间戳。
+
+In a test SSH window that is recording continuous output, click **Session Info → View**. Wait while “Preparing log” is visible. Check that the original log continues to grow. Click **View** again to see the later output and confirm the first snapshot stays unchanged. Your beta.4 timestamp settings carry over.
+
+### 回退至 beta.4 / Return to beta.4
+
+如需回退，完全退出 Tabby，恢复升级前备份的插件目录，或在上面的 TGZ 安装命令中改用本地 `tabby-session-manager-4.1.6-beta.4.tgz`。请保留日志和配置。回退后，持续输出时查看日志仍可能遇到原来的超时。
+
+Quit Tabby and restore the plugin folder you backed up before upgrading, or use your local `tabby-session-manager-4.1.6-beta.4.tgz` in the installation command above. Keep your logs and settings. Returning to beta.4 also brings back the potential timeout during sustained output.
+
 ## 回退至 4.1.5 / Roll back to 4.1.5
 
 回退前，将使用 `~/` 的日志目录改为本机绝对路径。如已同步主题，请在“外观”中选择“恢复同步前的主题与配色”。完全退出 Tabby，在同一插件根目录运行下方命令，或恢复先前备份。请保留配置、凭据与日志。4.1.5 的验收范围是 Windows，其他系统优先恢复本机已验证的备份。
@@ -65,7 +77,7 @@ npm.cmd install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-a
 npm install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-也可以使用本地 `tabby-session-manager-4.1.5.tgz` 替换上方 TGZ 安装示例中的 4.1.6 安装包。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
+也可以使用本地 `tabby-session-manager-4.1.5.tgz` 替换上方 TGZ 安装示例中的测试包。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
 
 You can also substitute a local `tabby-session-manager-4.1.5.tgz` in the installation example. For a 4.1.5 installation ZIP, check that `package.json` and `dist/index.js` sit directly inside `node_modules/tabby-session-manager`. The source ZIP is for development.
 

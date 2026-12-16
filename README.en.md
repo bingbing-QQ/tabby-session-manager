@@ -4,15 +4,17 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.6-beta.4 for Windows, macOS and Linux
+## 4.1.6-beta.5 for Windows, macOS and Linux
 
-This beta changes the timestamp switch. Windows is the primary test platform. Support for macOS and Linux is experimental.
+This beta fixes a five-second timeout when viewing logs from Session Info during sustained output. Windows is the primary test platform. Support for macOS and Linux is experimental.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
 - Windows retains excluded port checks. On macOS and Linux, `lsof` and `ss` respectively can identify local port owners. Available bind results remain visible if tools or permissions are missing.
 
 ## SSH logging
+
+**View a log while recording.** Click **View** in **Session Info** to open a separate snapshot of the output received in that window up to the click. While “Preparing log” is visible, repeated clicks for that window do not open additional copies. Later output continues to the original log. Click **View** again after preparation finishes to see newer output.
 
 **Toggle timestamps for all SSH sessions.** The Timestamp switch under Logging defaults to off. Turn it on to enable timestamps for every session. Disable or re-enable individual profiles in their rows. Turning the switch off disables timestamps everywhere. Turning it back on resets all exceptions. The default format looks like this.
 
@@ -33,12 +35,12 @@ Locate the plugin folder in Tabby. Quit Tabby and back up your configuration, pl
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).
@@ -51,7 +53,7 @@ Avoid loading duplicate plugins or the former standalone logger. See [installati
 - Check forwarding rules for chosen windows or profiles, import and export profiles, and create and restore safe backups.
 - Adjust the sidebar font from 11 to 22 px, pin the panel or use auto-hide, and optionally synchronize the Tabby interface and terminal colors. Restore original colors before disabling or uninstalling.
 
-The XTerm mirror introduced in 4.1.4 continues to handle Unicode, screen clears, full-screen programs and repeated output. Each View action opens a fresh snapshot. See the [changelog](CHANGELOG.md) for earlier changes.
+The XTerm mirror introduced in 4.1.4 continues to handle Unicode, screen clears, full-screen programs and repeated output. See the [changelog](CHANGELOG.md) for earlier changes.
 
 ## Validation and privacy
 

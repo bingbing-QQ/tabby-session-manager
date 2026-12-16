@@ -1,6 +1,6 @@
 # 隐私与日志 / Privacy and logging
 
-适用于 4.1.6-beta.4。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
+适用于 4.1.6-beta.5。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
 
 ## 本机数据
 
@@ -11,6 +11,12 @@
 日志以明文写入所选目录。插件尝试以 `0600` 权限创建新日志，Windows 上的访问权限由系统和目录 ACL 控制。插件不额外加密、轮转或清理日志。同名窗口使用独立短 ID 文件名并以独占创建方式避免覆盖已有文件。
 
 时间戳使用接收输出时的本机时钟，并按 SSH 会话 ID 保存开关。安全备份可包含时间戳开关、自定义格式及其中的字面文字。
+
+## 查看日志时的临时文件
+
+“会话信息 → 查看”会在系统临时目录生成一份明文快照，交给系统默认查看器打开。快照可能包含与原日志相同的敏感信息。正在记录时，快照以点击时已收到的输出为界。后续内容继续写入原文件。
+
+插件会在约 30 分钟后尝试清理该临时副本。以后再次查看日志时，也会尝试清理超过 24 小时的旧快照。应用提前退出、文件仍被占用或权限不足时，副本可能保留。清理只针对临时快照，原日志由用户管理。
 
 ## 凭据与删除
 
@@ -26,7 +32,9 @@
 
 ## English
 
-In 4.1.6, logs and exported connection data are local plaintext and may contain secrets. New installations currently enable automatic output logging; input recording defaults to off but can capture sensitive input when enabled. The plugin requests mode `0600` for new logs. Windows access depends on system and directory ACLs. The plugin does not encrypt or automatically delete logs. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
+In 4.1.6-beta.5, logs and exported connection data are local plaintext and may contain secrets. New installations enable automatic output logging. Input recording defaults to off but can capture sensitive input when enabled. The plugin requests mode `0600` for new logs. Windows access depends on system and directory ACLs. The plugin does not encrypt or automatically delete original logs. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
+
+**Session Info → View** creates a plaintext snapshot in the system temporary directory for the default viewer. It can contain the same sensitive information as the original log. For an active recording, the snapshot covers output received up to the click. Later output continues to the original file. The plugin tries to remove temporary copies after about 30 minutes and checks for snapshots older than 24 hours on subsequent views. Copies may remain if the app exits early, a file is in use or permissions prevent removal.
 
 On-demand forwarding checks may briefly bind a local port. Windows can query excluded ranges and listeners. macOS and Linux may use lsof and ss respectively to identify the owners of selected occupied ports when permitted. Reports may include names, addresses and process IDs. Redact them before sharing. Safe backups may contain serial device paths and local working directories. See [mapping locations](docs/COMPATIBILITY.md).
 
