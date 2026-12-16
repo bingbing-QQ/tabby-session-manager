@@ -12,7 +12,7 @@ function fixture(){const state={language:'zh-CN',dockMode:'pinned',sidebarWidth:
  const second={};const release2=registry.register(f.config,second);f.release();assert.equal(registry.get(f.config),second);release2();assert.equal(registry.get(f.config),null);await assert.rejects(ui.setGeneral(f.component,'dockMode','pinned'));console.log('PASS one preserved settings provider, live labels, shared preference updates, save-failure rollback, logger preservation and controller ownership');
  const {AutoLoggerSettingsTabComponent:Settings}=require('../dist/logging-settings');
  const nextTurn=()=>new Promise(resolve=>setImmediate(resolve));
- const timestampConfig={store:{profiles:[{id:'one',type:'ssh'},{id:'two',type:'ssh'}],autoSessionLogger:{defaultDirectory:dir('Existing'),recordCommands:true,profileTimestamps:{one:false}}},save:async()=>{}};
+ const timestampConfig={store:{profiles:[{id:'one',type:'ssh'},{id:'two',type:'ssh'}],autoSessionLogger:{defaultDirectory:dir('Existing'),recordCommands:true,timestampEnabled:true,profileTimestamps:{one:false}}},save:async()=>{}};
  const settings=new Settings(timestampConfig),otherSettings=new Settings(timestampConfig),cfg=timestampConfig.store.autoSessionLogger;
  let finishSave,saveCalls=0;timestampConfig.save=()=>{saveCalls++;return new Promise(resolve=>{finishSave=resolve;});};
  const first=settings.setProfileTimestamp({id:'one'},true);await nextTurn();
@@ -41,6 +41,25 @@ function fixture(){const state={language:'zh-CN',dockMode:'pinned',sidebarWidth:
  const uiAfterFailedImport=otherSettings.setProfileTimestamp({id:'two'},false);await nextTurn();rejectImport(Error('import save rejected'));await failedImportCheck;await nextTurn();
  assert.equal(cfg.__timestampPending.timestampCustomFormat,'YYYY/MM/DD HH:mm:ss');releaseImport();await uiAfterFailedImport;
  assert.equal(cfg.profileTimestamps.failed,undefined);assert.equal(cfg.profileTimestamps.two,false);assert.equal(cfg.timestampCustomFormat,'YYYY/MM/DD HH:mm:ss');assert.equal(cfg.__timestampPending,undefined);
+ // A stale row event queued behind a successful master-off transaction
+ // must not reintroduce an exception or flip the master back on.
+ {
+  const initial={timestampEnabled:true,profileTimestamps:{one:false},timestampCustomFormat:'HH:mm'};
+  let commit,callCount=0;
+  const config={store:{profiles:[{id:'one',type:'ssh'}],autoSessionLogger:initial},save:()=>++callCount===1?new Promise(done=>{commit=done;}):Promise.resolve()};
+  const firstView=new Settings(config),otherView=new Settings(config);
+  const off=firstView.saveTimestampSettings({timestampEnabled:false});
+  await nextTurn();
+  assert.equal(initial.__timestampPending.timestampEnabled,true);
+  assert.deepEqual(initial.__timestampPending.profileTimestamps,{one:false});
+  const stale=assert.rejects(otherView.setProfileTimestamp({id:'one'},true),/master is off/);
+  commit();await Promise.all([off,stale]);
+  assert.equal(callCount,1);
+  assert.deepEqual(initial,{timestampEnabled:false,profileTimestamps:{},timestampCustomFormat:'HH:mm'});
+  await firstView.saveTimestampSettings({timestampEnabled:true});
+  assert.equal(initial.timestampCustomFormat,'HH:mm');
+  assert.deepEqual(initial.profileTimestamps,{});
+ }
  console.log('PASS timestamp settings: serialized transactions, pending snapshot, non-enumerable guard, profile ID isolation, save rollback and preserved logger fields');
  // A timestamp save must not carry a failed command-recording preference to disk,
  // or vice versa, even when two separate views share the same Tabby config.

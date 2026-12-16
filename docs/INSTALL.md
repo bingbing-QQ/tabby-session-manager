@@ -2,13 +2,13 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 安装或升级至 4.1.6 / Install or upgrade to 4.1.6
+## 安装或升级至 4.1.6-beta.4 / Install or upgrade to 4.1.6-beta.4
 
-最低 Tabby 版本为 1.0.238。Windows 已完成候选版实机验收，macOS 和 Linux 暂为实验性支持。
+最低 Tabby 版本为 1.0.238。本轮测试版未发布至 npm，macOS 和 Linux 暂为实验性支持。
 
 使用 Tabby 的“打开插件目录”确认实际用户插件根目录，便携或自定义安装的路径可能不同。完全退出 Tabby，备份配置、插件目录和日志目录映射。避免重复加载旧内置副本或独立日志插件。在实际插件根目录中选择下列一种安装方式。
 
-Requires Tabby 1.0.238 or later. The maintainer accepted the candidate on Windows. Support for macOS and Linux is experimental.
+Requires Tabby 1.0.238 or later. This beta is distributed as a local archive. Support for macOS and Linux is experimental.
 
 Use Tabby's Open Plugins Folder action to find the actual user plugin root, especially for portable or custom installations. Quit Tabby and back up its configuration, plugin folder and path mappings. Avoid loading duplicate copies or the former standalone logger. Choose one installation method below and work from the actual plugin root.
 
@@ -20,28 +20,12 @@ Replace the example path with the local archive path. Keep the archive in place 
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
-```
-
-### npm
-
-在 npm 上能查询到 4.1.6 后，可使用下方命令指定版本安装。如果测试版使用本地 TGZ 安装，替换前请保留原文件。
-
-Once 4.1.6 is available on npm, install the exact version below. If you installed the beta from a local TGZ, keep that archive until the upgrade is complete.
-
-```powershell
-# Windows PowerShell
-npm.cmd install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
-```
-
-```sh
-# macOS / Linux
-npm install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ### 手动安装 ZIP / Manual ZIP
@@ -56,6 +40,10 @@ node_modules/tabby-session-manager/dist/index.js
 ```
 
 ### 检查设置 / Check settings
+
+旧配置没有明确保存总开关时，升级后时间戳默认关闭。要在所有会话中启用时间戳，请打开总开关，然后单独禁用不需要的会话。自定义格式保留。
+
+If the old configuration has no saved master switch, timestamps start off. Enable them globally, then disable individual profiles as needed. Custom formats are retained.
 
 重新打开 Tabby，在 **设置 → 会话管理套件 → 日志** 检查默认目录和各会话目录。跨系统同步时，重新选择当前系统无法识别的路径。详见[时间戳设置](TIMESTAMPS.md)和[兼容说明](COMPATIBILITY.md)。
 

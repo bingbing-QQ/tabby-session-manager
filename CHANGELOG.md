@@ -1,6 +1,13 @@
 # Changelog / 版本记录
 
-## 4.1.6
+## 4.1.6-beta.4
+
+- 时间戳总开关默认关闭。每次打开都为全部 SSH 会话启用时间戳，包括已连接的窗口、临时会话和新会话。可按会话单独关闭或重新打开。关闭总开关会禁用全部会话并清除例外。
+- 切换保留自定义格式和原有日志。新规则从保存成功后的下一行生效。旧配置未保存总开关时默认关闭。备份按会话保存实际状态。
+
+Timestamps default to off. Each time the master switch is enabled, all SSH sessions start with timestamps on. Individual profiles can opt out and back in. Turning the switch off clears exceptions. Existing lines and custom formats are preserved. Configurations without a saved master switch start off.
+
+## 4.1.6 跨平台改动 / Cross-platform changes
 
 - 增加 macOS 和 Linux 实验性支持。适配系统配置目录、便携目录、Linux XDG、主目录缩写 `~/` 和 Unicode 文件名。macOS 默认使用 `⌘+⌥+S` 显示或隐藏会话管理器。
 - 支持不同系统的串口设备名和本地工作目录。端口检查可通过 macOS 的 `lsof` 或 Linux 的 `ss` 补充占用进程信息。

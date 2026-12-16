@@ -1,4 +1,13 @@
-# 4.1.6 跨平台开发交接
+# 4.1.6-beta.4 开发交接
+
+2026-12-16。本次测试版取代 4.1.6-beta.3 和由它生成的未发布 4.1.6 封包。发布基线仍为 4.1.5。新行为需要独立验收，不能复用旧版验收和封包证明。
+
+- `src/logger/logging-core.js` 将总开关默认值改为 false。`src/logger/timestamp.js` 的 `isTimestampEnabled` 由日志记录和设置界面共用。只有总开关明确开启，保存的 SSH 会话、临时窗口和新会话才默认带时间戳。会话 ID 对应的 false 表示本次全开后的例外。
+- `timestamp-config.js` 将总开关和清除单会话例外放在一次保存中。逐项修改只更新对应 ID。总开关关闭时，`logging-settings.js` 禁用单项控件，同时阻止排队中的旧操作写回。保存失败后恢复原值。切换不改变自定义格式，也不启动或停止原有记录任务。
+- 安全备份写入各 SSH 会话的实际状态。空白配置恢复使用原始总开关和新会话 ID。合并到有 SSH 会话的配置保留目标开关和格式。普通导入和复制跟随总开关。旧配置未写入总开关时默认关闭，开关首次打开重置旧例外。
+- 回归测试位于 `verification/timestamp-*.cjs`、`suite-settings.cjs` 和 `verification/browser/log-settings.cjs`。修改源码后执行 `node scripts/build.cjs`、`node scripts/seal-local-candidate.cjs` 再运行下文的复验。验收前不得执行正式发布。
+
+## 4.1.6-beta.3 与原封包历史
 
 2026-12-15。4.1.6 从已验收的 4.1.6-beta.3 构建，上一正式版本为 4.1.5。维护者在 Windows 的 Tabby 1.0.238 上试用后反馈未发现问题。macOS 与 Linux 为实验性支持。详见[验证记录](VALIDATION-v4.1.6.md)。
 

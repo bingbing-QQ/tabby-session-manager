@@ -1,7 +1,7 @@
 {
-  "version": "4.1.6",
+  "version": "4.1.6-beta.4",
   "algorithm": "sha256",
-  "status": "stable-candidate;not-published",
+  "status": "local-candidate;not-published",
   "files": {
     "dist/contrast.js": "e4708330f7f5516a89382906ec801ce2878e27d16cba4c01554d3bbeea940af5",
     "dist/credential-guard.js": "04032b393f24a2353b0d70c279cec68da9aaedc403bf5a09ce53b9965ea0cb4d",
@@ -11,16 +11,16 @@
     "dist/host-theme.css": "82a4b2573dd6ab12c064591393f441c6c4691132c7a71257b9ac57131aaed82a",
     "dist/host-theme.js": "8bea275056a1610b2b97e9f0c0a8ae76e44142c89ed0919c5d7d3f20edda6074",
     "dist/i18n.js": "758d94bec9022ea4cc9c4d6b680bce9f4802b25045f7c0c46e26036f695fa81d",
-    "dist/index.js": "94af0d117082d2a79760666cc118ac375b06f41a2b429d64d74be5bb2f897f29",
-    "dist/locales.json": "6d79c2439df42e50c13b5afb4f5248a36be334f3b4cecce06f9bead1870be166",
-    "dist/logging-core.js": "23932e3e578cca6020401620cf46ae5f5e8418cf0cf0ccb0a513d19a4cb968fd",
-    "dist/logging-settings.js": "091f4773f9f0d1962bf14575c54b690e18d1348d75375e85908873098f9b4d66",
+    "dist/index.js": "33ae193da433df1c90dfdaaa3cb49fc45b2a72d9150c525eed23470dcdb7d2e3",
+    "dist/locales.json": "c44aaf83cf8586354b34db5186ec541e8155984387aa2fd9839d13d6e0a8c32f",
+    "dist/logging-core.js": "481e7be25574fcb16548117114da5ca25259ad9c3a53b9f7d196910e4084f7f2",
+    "dist/logging-settings.js": "e37e97288f6bf5af1fccd087b8db821ed2aa9aa8bdbffcd8b7f75582b039942b",
     "dist/logging.js": "bdbf91303ecf87827703fed1f709f324f78507ea2ceb268d5f7e07e0cbcfcda1",
     "dist/palettes.json": "7f203a631d37be879d9118b58fd265e9da985bad008861fa7120e4710ad3b0e2",
     "dist/settings-controller.js": "88a2f29b1ca02f89e52efba302fba095dc3d1380d83bba4aa05aee47a55b54a5",
     "dist/suite-settings-ui.js": "49bae815a2df862ed7223f015a03fc74392ab673511de33427721f35f01391f2",
-    "dist/timestamp-config.js": "57c76e5ec402949d16adb301453bfcbf7a595d8c3dc1a62d1e970b36acc7ceb4",
+    "dist/timestamp-config.js": "89f56ceb9e662c53724427b60698be188e8f257f5b92d60015810af7b2d1e3c9",
     "dist/timestamp-lines.js": "0ecd87d8b402429e9e390ed557364a11910ac40106dee217551a4c043c9bf843",
-    "dist/timestamp.js": "fd903e8416b83b722a4b070f29f8019e1bf120aaca663a78ff0a771b18d3e56e"
+    "dist/timestamp.js": "ccd27c00f988f54db0b01a41bbfb694f4976b3f40b0dc3933145d05a959266fa"
   }
 }

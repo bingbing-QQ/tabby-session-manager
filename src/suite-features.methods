@@ -172,12 +172,18 @@
       chain.forEach(id => visited.add(id));
     }
     const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups, timestampSettings: this.timestampSettingsForBackup(data.timestampSettings) };
+    // Pre-master backups only had individual opt-ins. Preserve those choices
+    // on a fresh restore without enabling every previously unselected profile.
+    if(plan.timestampSettings && !Object.hasOwn(data.timestampSettings,'timestampEnabled')){
+      plan.timestampSettings.timestampEnabled=data.profiles.some(p=>p?.type==='ssh'&&p.timestampEnabled===true);
+    }
     const keys = new Set(this.profiles.map(profile => this.profileIdentityKey(profile)));
     data.profiles.forEach((raw, index) => {
       if (!raw || !raw.name || !['ssh', 'telnet', 'local', 'serial'].includes(raw.type)) { plan.invalid.push({ index: index + 1, message: this.t('名称为空或协议不受支持。') }); return; }
       const options = this.safeBackupOptions(raw.type, raw.options);
       const profile = { name: this.safeImportText(raw.name, 256), type: raw.type, color: this.validColor(raw.color), description: this.safeImportText(raw.description, 2000), host: options.host || options.target || '', port: options.port, username: options.user || options.username || '', groupRef: String(raw.groupRef || ''), groupPath: byId.has(String(raw.groupRef || '')) ? '' : this.canonicalGroupPath(raw.groupPath), backupOptions: options, favorite: raw.favorite === true, confirmBeforeConnect: raw.confirmBeforeConnect === true };
-      if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
+      if(raw.type==='ssh'&&plan.timestampSettings)profile.timestampEnabled=plan.timestampSettings.timestampEnabled&&raw.timestampEnabled===true;
+      else if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
       if (['ssh', 'telnet'].includes(raw.type) && !profile.host) profile.pendingHost = true;
       const key = this.profileIdentityKey(profile), conflict = keys.has(key); keys.add(key);
       const entry = { index: index + 1, profile, conflict }; plan.entries.push(entry); if (conflict) plan.conflicts.push(entry);

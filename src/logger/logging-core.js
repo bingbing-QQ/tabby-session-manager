@@ -41,7 +41,7 @@ function queueLoggingWrite(config,save) {
   };
   return require('./timestamp-config').queueConfigSave(config,run);
 }
-const defaults=home=>({enabled:true,defaultDirectory:path.join(home,'TabbyLogs'),recordCommands:false,profiles:{},profileDirectories:{},profileDirectoryKeys:{},profileDirectoryNames:{},profileEnabled:{},collapsedGroups:{},timestampEnabled:true,timestampFormat:'default',timestampCustomFormat:DEFAULT_FORMAT,profileTimestamps:{}});
+const defaults=home=>({enabled:true,defaultDirectory:path.join(home,'TabbyLogs'),recordCommands:false,profiles:{},profileDirectories:{},profileDirectoryKeys:{},profileDirectoryNames:{},profileEnabled:{},collapsedGroups:{},timestampEnabled:false,timestampFormat:'default',timestampCustomFormat:DEFAULT_FORMAT,profileTimestamps:{}});
 function filename(name){let text=Array.from(String(name||'SSH').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim()).slice(0,60).join('');while(Buffer.byteLength(text)>96)text=Array.from(text).slice(0,-1).join('');return text||'SSH';}
 function stamp(date){const n=(v,width=2)=>String(v).padStart(width,'0');return date.getFullYear()+'-'+n(date.getMonth()+1)+'-'+n(date.getDate())+'_'+n(date.getHours())+'-'+n(date.getMinutes())+'-'+n(date.getSeconds())+'-'+n(date.getMilliseconds(),3);}
 function uniqueLogPath(dir,name){return path.join(dir,stamp(new Date())+'_'+filename(name)+'_'+crypto.randomBytes(3).toString('hex')+'.log');}

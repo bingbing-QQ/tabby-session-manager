@@ -23,6 +23,11 @@ function saveTimestampSettings(config, update) {
     try {
       const patch = typeof update === 'function' ? update(snapshot) : update;
       if (!patch || typeof patch !== 'object' || typeof patch.then === 'function') throw new Error('Timestamp settings update must be a synchronous object');
+      // A master change is a single all-on/all-off transaction. Backup restore
+      // can supply both the master and the restored profile IDs in one patch.
+      if (present.has('profileTimestamps') && Object.hasOwn(patch, 'timestampEnabled') && !Object.hasOwn(patch, 'profileTimestamps')) {
+        cfg.profileTimestamps = {};
+      }
       for (const key of TIMESTAMP_KEYS) if (Object.prototype.hasOwnProperty.call(patch, key)) cfg[key] = patch[key];
       if (typeof config.save === 'function') await config.save();
     } catch (error) {

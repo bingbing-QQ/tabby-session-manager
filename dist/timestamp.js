@@ -129,11 +129,16 @@ function formatTimestamp(date, pattern = DEFAULT_FORMAT) {
   return parts.map(part => part.token ? fields[part.token] : part.literal).join('');
 }
 
-function getTimestampSettings(cfg, profileId) {
+function isTimestampEnabled(cfg, profileId) {
+  if (cfg?.timestampEnabled !== true) return false;
   const id = profileId == null ? '' : String(profileId);
-  // Missing global state preserves beta.1's per-profile behavior. Switching
-  // the master off never rewrites the remembered choices for individual profiles.
-  const enabled = cfg?.timestampEnabled !== false && !!id && hasOwn(cfg?.profileTimestamps, id) && cfg.profileTimestamps[id] === true;
+  // New profiles and unsaved SSH windows share the global default. Only a
+  // saved profile with its own ID can opt out of the current enabled period.
+  return !id || !hasOwn(cfg.profileTimestamps, id) || cfg.profileTimestamps[id] !== false;
+}
+
+function getTimestampSettings(cfg, profileId) {
+  const enabled = isTimestampEnabled(cfg, profileId);
   const custom = cfg?.timestampFormat === 'custom' && validateTimestampFormat(cfg.timestampCustomFormat).ok;
   return {enabled, pattern:custom ? cfg.timestampCustomFormat : DEFAULT_FORMAT};
 }
@@ -145,4 +150,4 @@ function timestampPrefix(date, settings) {
   catch { return ''; }
 }
 
-module.exports = {DEFAULT_FORMAT,MAX_FORMAT_LENGTH,validateTimestampFormat,formatTimestamp,timestampPrefix,getTimestampSettings};
+module.exports = {DEFAULT_FORMAT,MAX_FORMAT_LENGTH,validateTimestampFormat,formatTimestamp,timestampPrefix,isTimestampEnabled,getTimestampSettings};

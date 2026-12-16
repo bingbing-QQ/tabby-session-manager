@@ -80,13 +80,16 @@ if(evidence.status==='SKIP'){
 console.log('Testing '+evidence.source+' '+evidence.xtermVersion+' on '+evidence.platform);
 const {Recorder,defaults}=require('../../dist/logging-core');
 const {timestampPrefix,DEFAULT_FORMAT}=require('../../dist/timestamp');
+const {saveTimestampSettings}=require('../../dist/timestamp-config');
 const signal=()=>{const handlers=new Set();return {subscribe(fn){handlers.add(fn);return {unsubscribe:()=>handlers.delete(fn)};},next(value){for(const fn of [...handlers])fn(value);}};};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'tabby-real-xterm-'));
 let number=0;
 async function scenario(name,run,options={}) {
   const directory=path.join(base,String(++number));fs.mkdirSync(directory);
-  const cfg=defaults(directory);cfg.defaultDirectory=directory;cfg.profileTimestamps={p:options.enabled!==false};
+  const cfg=defaults(directory);cfg.defaultDirectory=directory;
   const config={store:{autoSessionLogger:cfg},save:async()=>{}};
+  assert.equal(cfg.timestampEnabled,false);
+  if(options.enabled!==false)await saveTimestampSettings(config,{timestampEnabled:true});
   const initial=new Date(2026,11,15,14,32,8,123).getTime();let now=initial;
   const logger=new Recorder(config,{},null,{home:directory,appData:directory,host:{},now:()=>now});
   const session={open:true,output$:signal(),destroyed$:signal()},tab={profile:{id:'p',name:'parser',type:'ssh',options:{host:'example.invalid',user:'fixture',port:22}},session,sessionChanged$:signal(),input$:signal(),resize$:signal()};
@@ -94,6 +97,7 @@ async function scenario(name,run,options={}) {
   logger.attach(tab);const state=logger.active.get(tab),header=state.recording.logHeader,file=state.outputPath,events=[];
   assert(state.recording.mirror instanceof Terminal);
   const f={cfg,logger,tab,state,
+    save:patch=>saveTimestampSettings(config,patch),
     time(seconds){now=initial+seconds*1000;},
     prefix(seconds,pattern=DEFAULT_FORMAT){return timestampPrefix(new Date(initial+seconds*1000),{enabled:true,pattern});},
     async emit(text){events.push({at:now-initial,text:Buffer.isBuffer(text)?text.toString('hex'):text,bytes:Buffer.isBuffer(text)});session.output$.next(text);await state.recording.chain;},
@@ -112,10 +116,13 @@ async function scenario(name,run,options={}) {
 }
 (async()=>{
   await scenario('mid-line enable/disable and format changes',async f=>{
-    await f.emit('plain');f.cfg.profileTimestamps.p=true;f.time(1);await f.emit(' tail\r\nnew');
-    f.cfg.profileTimestamps.p=false;f.time(2);await f.emit(' tail\r\nbare\r\n');
-    f.cfg.profileTimestamps.p=true;f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH:mm:ss.SSS';f.time(3);await f.emit('custom\r\n');
-    assert.equal(await f.body(),'plain tail\r\n'+f.prefix(1)+'new tail\r\nbare\r\n'+f.prefix(3,'HH:mm:ss.SSS')+'custom\r\n');
+    await f.emit('plain');await f.save({timestampEnabled:true});f.time(1);await f.emit(' tail\r\nnew');
+    await f.save({profileTimestamps:{p:false}});f.time(2);await f.emit(' tail\r\nbare\r\n');
+    await f.save({profileTimestamps:{p:true},timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss.SSS'});
+    f.time(3);await f.emit('custom');
+    await f.save({timestampEnabled:false});f.time(4);await f.emit(' tail\r\noff\r\n');
+    await f.save({timestampEnabled:true});f.time(5);await f.emit('again\r\n');
+    assert.equal(await f.body(),'plain tail\r\n'+f.prefix(1)+'new tail\r\nbare\r\n'+f.prefix(3,'HH:mm:ss.SSS')+'custom tail\r\noff\r\n'+f.prefix(5,'HH:mm:ss.SSS')+'again\r\n');
   },{enabled:false});
   await scenario('ANSI color, OSC suppression, CJK/emoji and soft wraps',async f=>{
     await f.emit('\x1b[31mRED\x1b[0m\r');await f.emit('\n\x1b]0;HIDDEN');await f.emit('\x07ab中文');

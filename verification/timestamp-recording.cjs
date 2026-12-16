@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const {Recorder,defaults} = require('../dist/logging-core');
 const {DEFAULT_FORMAT,timestampPrefix} = require('../src/logger/timestamp');
-const {saveTimestampSettings} = require('../src/logger/timestamp-config');
+const {saveTimestampSettings} = require('../dist/timestamp-config');
 
 function signal() {
   const handlers = new Set();
@@ -97,27 +97,48 @@ function fixture() {
 const tests=[];
 const test=(name,run)=>tests.push({name,run});
 
+test('default off, all-on, individual exceptions, new and temporary sessions, all-off and reset on re-enable',async f=>{
+  assert.equal(f.cfg.timestampEnabled,false);
+  const a=f.add('a'),b=f.add('b');
+  f.emit(a,'A0\r\n');f.emit(b,'B0\r\n');
+  await saveTimestampSettings(f.config,{timestampEnabled:true});
+  f.time(1);f.emit(a,'A1\r\n');f.emit(b,'B1\r\n');
+  await saveTimestampSettings(f.config,{profileTimestamps:{a:false}});
+  const c=f.add('new'),temporary=f.add('');
+  f.time(2);f.emit(a,'A2\r\n');f.emit(b,'B2\r\n');f.emit(c,'C2\r\n');f.emit(temporary,'TEMP2\r\n');
+  await saveTimestampSettings(f.config,{profileTimestamps:{a:true,b:false}});
+  f.time(3);f.emit(a,'A3\r\n');f.emit(b,'B3\r\n');
+  await saveTimestampSettings(f.config,{timestampEnabled:false});
+  assert.deepEqual(f.cfg.profileTimestamps,{});
+  f.time(4);f.emit(a,'A4\r\n');f.emit(b,'B4\r\n');f.emit(c,'C4\r\n');f.emit(temporary,'TEMP4\r\n');
+  await saveTimestampSettings(f.config,{timestampEnabled:true});
+  f.time(5);f.emit(a,'A5\r\n');f.emit(b,'B5\r\n');
+  assert.equal(await f.stop(a),'A0\r\n'+f.prefix(1)+'A1\r\nA2\r\n'+f.prefix(3)+'A3\r\nA4\r\n'+f.prefix(5)+'A5\r\n');
+  assert.equal(await f.stop(b),'B0\r\n'+f.prefix(1)+'B1\r\n'+f.prefix(2)+'B2\r\nB3\r\nB4\r\n'+f.prefix(5)+'B5\r\n');
+  assert.equal(await f.stop(c),f.prefix(2)+'C2\r\nC4\r\n');
+  assert.equal(await f.stop(temporary),f.prefix(2)+'TEMP2\r\nTEMP4\r\n');
+});
+
 test('fallback switches apply at new nonempty lines; old content and half-lines retain their original policy',async f=>{
   const tab=f.add();
   f.emit(tab,'plain');
-  f.cfg.profileTimestamps.profile=true;f.time(1);f.emit(tab,' continued\r\nnew');
+  f.cfg.timestampEnabled=true;f.time(1);f.emit(tab,' continued\r\nnew');
   f.cfg.profileTimestamps.profile=false;f.time(2);f.emit(tab,' tail\r\nplain2\r\n');
   f.cfg.profileTimestamps.profile=true;f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH:mm:ss';f.time(3);f.emit(tab,'custom\r\n');
   assert.equal(await f.stop(tab),'plain continued\r\n'+f.prefix(1)+'new tail\r\nplain2\r\n'+f.prefix(3,'HH:mm:ss')+'custom\r\n');
 });
 
-test('global switch takes effect at new lines in fallback and mirror modes while retaining profile choices and format',async f=>{
-  assert.equal(f.cfg.timestampEnabled,true,'New configs must preserve the beta.1 behavior by default');
-  f.cfg.profileTimestamps.profile=true;
+test('global switch takes effect at new lines in fallback and mirror modes, resetting choices while retaining format',async f=>{
   for (const mirror of [false,true]) {
     f.time(0);f.cfg.timestampEnabled=true;f.cfg.timestampFormat='default';
+    f.cfg.profileTimestamps={profile:true,other:false};
     const tab=f.add('profile',{mirror});
     if(mirror) await f.frame(tab,['old'],'old');else f.emit(tab,'old');
     await saveTimestampSettings(f.config,{timestampEnabled:false});
     f.time(1);
     if(mirror) await f.frame(tab,['old tail','bare'],' tail\r\nbare');else f.emit(tab,' tail\r\nbare');
     await saveTimestampSettings(f.config,{timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss'});
-    assert.equal(f.cfg.profileTimestamps.profile,true);
+    assert.deepEqual(f.cfg.profileTimestamps,{});
     await saveTimestampSettings(f.config,{timestampEnabled:true});
     f.time(2);
     if(mirror) await f.frame(tab,['old tail','bare tail','again'],' tail\r\nagain');else f.emit(tab,' tail\r\nagain\r\n');
@@ -126,14 +147,16 @@ test('global switch takes effect at new lines in fallback and mirror modes while
 });
 
 test('global saves use committed settings until success and restore the prior value when persistence fails',async f=>{
-  f.cfg.profileTimestamps.profile=true;
-  delete f.cfg.timestampEnabled; // Upgrade from beta.1, where the key is absent.
+  f.cfg.timestampEnabled=true;
+  f.cfg.profileTimestamps={other:false};
   const tab=f.add();
   let saveStarted=false,settle;
   f.config.save=()=>new Promise(resolve=>{saveStarted=true;settle=resolve;});
   const disable=saveTimestampSettings(f.config,{timestampEnabled:false});
   await until(()=>saveStarted,'pending global disable');
   assert.equal(f.cfg.timestampEnabled,false);
+  assert.deepEqual(f.cfg.profileTimestamps,{});
+  assert.deepEqual(f.cfg.__timestampPending.profileTimestamps,{other:false});
   assert.equal(Object.keys(f.cfg).includes('__timestampPending'),false);
   f.emit(tab,'DISABLE-PENDING\r\n');
   settle();await disable;f.time(1);f.emit(tab,'DISABLED\r\n');
@@ -150,16 +173,38 @@ test('global saves use committed settings until success and restore the prior va
   await saveTimestampSettings(f.config,{timestampEnabled:true});
   f.time(4);f.emit(tab,'ENABLED\r\n');
   assert.equal(await f.stop(tab),f.prefix(0)+'DISABLE-PENDING\r\nDISABLED\r\nENABLE-PENDING\r\nROLLED-BACK\r\n'+f.prefix(4)+'ENABLED\r\n');
-  assert.equal(f.cfg.profileTimestamps.profile,true);
+  assert.deepEqual(f.cfg.profileTimestamps,{});
 
   delete f.cfg.timestampEnabled;
+  f.cfg.profileTimestamps={legacy:true,other:false};
   f.config.save=async()=>{throw Error('legacy save failure');};
-  await assert.rejects(saveTimestampSettings(f.config,{timestampEnabled:false}),/legacy save failure/);
-  assert.equal(Object.prototype.hasOwnProperty.call(f.cfg,'timestampEnabled'),false,'Failed saves must not introduce a disabled master key in legacy configs');
+  await assert.rejects(saveTimestampSettings(f.config,{timestampEnabled:true}),/legacy save failure/);
+  assert.equal(Object.prototype.hasOwnProperty.call(f.cfg,'timestampEnabled'),false,'Failed saves must not introduce a master key in legacy configs');
+  assert.deepEqual(f.cfg.profileTimestamps,{legacy:true,other:false});
+  const legacy=f.add('legacy');f.emit(legacy,'off\r\n');
+  assert.equal(await f.stop(legacy),'off\r\n');
+  f.config.save=async()=>{};
+  await saveTimestampSettings(f.config,{timestampEnabled:true});
+  assert.deepEqual(f.cfg.profileTimestamps,{},'Enabling clears legacy choices even without a saved master key');
+});
+
+test('failed all-off restores individual exceptions and the committed master together',async f=>{
+  f.cfg.timestampEnabled=true;f.cfg.profileTimestamps={a:false};
+  const a=f.add('a'),b=f.add('b');
+  let reject;
+  f.config.save=()=>new Promise((resolve,no)=>{reject=no;});
+  const failed=assert.rejects(saveTimestampSettings(f.config,{timestampEnabled:false}),/no space/);
+  await until(()=>!!reject,'pending all-off');
+  f.emit(a,'A\r\n');f.emit(b,'B\r\n');
+  reject(Error('no space'));await failed;
+  assert.equal(f.cfg.timestampEnabled,true);assert.deepEqual(f.cfg.profileTimestamps,{a:false});
+  f.time(1);f.emit(a,'A2\r\n');f.emit(b,'B2\r\n');
+  assert.equal(await f.stop(a),'A\r\nA2\r\n');
+  assert.equal(await f.stop(b),f.prefix(0)+'B\r\n'+f.prefix(1)+'B2\r\n');
 });
 
 test('queued output retains its received global setting despite subsequent successful saves',async f=>{
-  f.cfg.profileTimestamps.profile=true;
+  f.cfg.timestampEnabled=true;
   const tab=f.add(),recording=f.state(tab).recording;
   let release;recording.chain=new Promise(resolve=>release=resolve);
   f.emit(tab,'ON\r\n');
@@ -169,24 +214,24 @@ test('queued output retains its received global setting despite subsequent succe
   assert.equal(await f.stop(tab),f.prefix(0)+'ON\r\nOFF\r\n'+f.prefix(2)+'BACK\r\n');
 });
 
-test('global switching reaches every window without enabling disabled profiles or sharing their half-line state',async f=>{
+test('global switching reaches every window including prior exceptions without sharing half-line state',async f=>{
+  f.cfg.timestampEnabled=true;
   f.cfg.profileTimestamps={shared:true,other:true,disabled:false};
-  const choices={...f.cfg.profileTimestamps};
   const a=f.add('shared'),b=f.add('shared'),c=f.add('other'),d=f.add('disabled');
   f.emit(a,'A');f.emit(b,'B\r\n');f.emit(c,'C\r\n');f.emit(d,'D\r\n');
   await saveTimestampSettings(f.config,{timestampEnabled:false});f.time(1);
   f.emit(a,' tail\r\nA2\r\n');f.emit(b,'B2\r\n');f.emit(c,'C2\r\n');f.emit(d,'D2\r\n');
   await saveTimestampSettings(f.config,{timestampEnabled:true});f.time(2);
   f.emit(a,'A3\r\n');f.emit(b,'B3\r\n');f.emit(c,'C3\r\n');f.emit(d,'D3\r\n');
-  assert.deepEqual(f.cfg.profileTimestamps,choices);
+  assert.deepEqual(f.cfg.profileTimestamps,{});
   assert.equal(await f.stop(a),f.prefix(0)+'A tail\r\nA2\r\n'+f.prefix(2)+'A3\r\n');
   assert.equal(await f.stop(b),f.prefix(0)+'B\r\nB2\r\n'+f.prefix(2)+'B3\r\n');
   assert.equal(await f.stop(c),f.prefix(0)+'C\r\nC2\r\n'+f.prefix(2)+'C3\r\n');
-  assert.equal(await f.stop(d),'D\r\nD2\r\nD3\r\n');
+  assert.equal(await f.stop(d),'D\r\nD2\r\n'+f.prefix(2)+'D3\r\n');
 });
 
 test('received settings/time survive queue delay and pending configuration saves',async f=>{
-  f.cfg.profileTimestamps.profile=true;
+  f.cfg.timestampEnabled=true;
   const tab=f.add(),recording=f.state(tab).recording;
   let release;recording.chain=new Promise(resolve=>release=resolve);
   f.emit(tab,'A\r\n');
@@ -194,10 +239,10 @@ test('received settings/time survive queue delay and pending configuration saves
   f.time(2);f.cfg.profileTimestamps.profile=false;f.emit(tab,'C\r\n');
   f.time(100);release(true);await recording.chain;
   assert.equal(await f.read(tab),f.prefix(0)+'A\r\n'+f.prefix(1,'HH:mm:ss.SSS')+'B\r\nC\r\n');
-  f.cfg.__timestampPending={timestampFormat:'default',profileTimestamps:{profile:false}};
+  f.cfg.__timestampPending={timestampEnabled:true,timestampFormat:'default',profileTimestamps:{profile:false}};
   f.cfg.profileTimestamps.profile=true;f.time(3);f.emit(tab,'PENDING\r\n');
   delete f.cfg.__timestampPending;f.time(4);f.emit(tab,'COMMITTED\r\n');
-  f.cfg.__timestampPending={timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss.SSS',profileTimestamps:{profile:true}};
+  f.cfg.__timestampPending={timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss.SSS',profileTimestamps:{profile:true}};
   f.cfg.profileTimestamps.profile=false;f.time(5);f.emit(tab,'ROLLBACK-PENDING\r\n');
   f.cfg.profileTimestamps.profile=true;delete f.cfg.__timestampPending;f.time(6);f.emit(tab,'ROLLED-BACK\r\n');
   const body=await f.stop(tab);
@@ -206,7 +251,7 @@ test('received settings/time survive queue delay and pending configuration saves
 });
 
 test('UTF-8 split characters retain first-byte context while subsequent lines use the current setting',async f=>{
-  f.cfg.profileTimestamps.profile=true;
+  f.cfg.timestampEnabled=true;
   const tab=f.add(),emoji=Buffer.from('🙂');
   f.emit(tab,emoji.subarray(0,2));f.time(1);f.cfg.profileTimestamps.profile=false;
   f.emit(tab,Buffer.concat([emoji.subarray(2),Buffer.from('\r\nOFF\r\n')]));
@@ -217,7 +262,7 @@ test('UTF-8 split characters retain first-byte context while subsequent lines us
 });
 
 test('POSIX LF and mixed line endings keep fallback timestamps on the first output of each line',async f=>{
-  f.cfg.profileTimestamps.profile=true;
+  f.cfg.timestampEnabled=true;
   const tab=f.add();
   f.emit(tab,'deploy@host:~$ ');
   f.time(1);f.emit(tab,'pwd\n/home/deploy\n\n');
@@ -226,7 +271,7 @@ test('POSIX LF and mixed line endings keep fallback timestamps on the first outp
 });
 
 test('CRLF boundaries, empty rows, ANSI/OSC, progress returns and incomplete UTF-8 finalization',async f=>{
-  f.cfg.profileTimestamps.profile=true;const tab=f.add();
+  f.cfg.timestampEnabled=true;const tab=f.add();
   for(const text of ['\r','\n','\x1b[3','1mRED','\x1b[0m\r','\n\r\n','\x1b]0;HIDDEN','\x07VISIBLE','\r\n10%','\r20%','\r30%\r','\n']) f.emit(tab,text);
   const partial=Buffer.from('中');f.time(2);f.emit(tab,partial.subarray(0,1));f.time(3);
   const body=await f.stop(tab);
@@ -237,7 +282,7 @@ test('CRLF boundaries, empty rows, ANSI/OSC, progress returns and incomplete UTF
 test('mirror prefixes survive continuation, toggle changes, redraw, blanks and soft wrapping',async f=>{
   const tab=f.add('profile',{mirror:true});
   await f.frame(tab,['plain'],'plain');
-  f.cfg.profileTimestamps.profile=true;f.time(1);await f.frame(tab,['plain tail','new'],' tail\r\nnew');
+  f.cfg.timestampEnabled=true;f.time(1);await f.frame(tab,['plain tail','new'],' tail\r\nnew');
   f.cfg.profileTimestamps.profile=false;f.time(2);await f.frame(tab,['plain tail','new more','bare'],' more\r\nbare');
   f.cfg.profileTimestamps.profile=true;f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH:mm:ss';f.time(3);
   const final=['plain tail','new more','bare','',{text:'soft',wrapped:false},{text:'wrap',wrapped:true}];
@@ -247,7 +292,7 @@ test('mirror prefixes survive continuation, toggle changes, redraw, blanks and s
 });
 
 test('alternate-screen redraw retains unchanged timestamps and captures changed rows once',async f=>{
-  f.cfg.profileTimestamps.profile=true;const tab=f.add('profile',{mirror:true});
+  f.cfg.timestampEnabled=true;const tab=f.add('profile',{mirror:true});
   await f.frame(tab,['PROMPT'],'PROMPT');
   f.time(1);await f.frame(tab,[],'\x1b[?1049h','alternate');
   f.time(2);await f.frame(tab,['HEADER','value=1','FOOTER'],'HEADER\r\nvalue=1\r\nFOOTER','alternate');
@@ -261,7 +306,7 @@ test('alternate-screen redraw retains unchanged timestamps and captures changed 
 });
 
 test('mirror failure preserves serialized prefixes and continues with current-format append-only output',async f=>{
-  f.cfg.profileTimestamps.profile=true;const tab=f.add('profile',{mirror:true});
+  f.cfg.timestampEnabled=true;const tab=f.add('profile',{mirror:true});
   await f.frame(tab,['OLD'],'OLD');
   f.time(1);f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH:mm:ss';
   const recording=f.state(tab).recording;recording.mirror.frames.push({fail:true});f.emit(tab,'\x1b[31mNEW\x1b[0m\r\n');
@@ -271,7 +316,7 @@ test('mirror failure preserves serialized prefixes and continues with current-fo
 });
 
 test('fallback stop/resume preserves half-line state; a new manual file gets fresh settings',async f=>{
-  f.cfg.profileTimestamps.profile=true;const tab=f.add();f.emit(tab,'partial');
+  f.cfg.timestampEnabled=true;const tab=f.add();f.emit(tab,'partial');
   const first=await f.stop(tab),state=f.state(tab),file=state.lastOutputPath,originalHeader=tab.testHeader;
   assert.equal(first,f.prefix(0)+'partial');
   f.cfg.profileTimestamps.profile=false;f.time(1);assert((await f.logger.resume(state,tab)).ok);f.emit(tab,'-continued\r\nplain\r\n');
@@ -285,7 +330,7 @@ test('fallback stop/resume preserves half-line state; a new manual file gets fre
 });
 
 test('mirror stop/resume keeps old metadata; reconnect isolates new output and drains old queued events',async f=>{
-  f.cfg.profileTimestamps.profile=true;const tab=f.add('profile',{mirror:true});
+  f.cfg.timestampEnabled=true;const tab=f.add('profile',{mirror:true});
   await f.frame(tab,['OLD'],'OLD');const oldFile=f.state(tab).outputPath;await f.stop(tab);
   f.time(1);f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH:mm:ss';assert((await f.logger.resume(f.state(tab),tab)).ok);
   await f.frame(tab,['RESUMED'],'RESUMED');assert.equal(await f.read(tab),f.prefix(0)+'OLD\r\n'+f.prefix(1,'HH:mm:ss')+'RESUMED\r\n');
@@ -297,8 +342,8 @@ test('mirror stop/resume keeps old metadata; reconnect isolates new output and d
   assert.equal(await f.stop(tab),f.prefix(3,'HH:mm:ss')+'NEW\r\n');assert.notEqual(f.state(tab).lastOutputPath,oldFile);
 });
 
-test('same-profile windows share policy but keep independent line state; other profiles remain disabled',async f=>{
-  f.cfg.profileTimestamps.shared=true;
+test('same-profile windows share policy but keep independent line state and respect another profile exception',async f=>{
+  f.cfg.timestampEnabled=true;f.cfg.profileTimestamps.other=false;
   const a=f.add('shared'),b=f.add('shared'),c=f.add('other');
   f.emit(a,'A');f.time(1);f.emit(b,'B\r\n');f.emit(c,'C\r\n');
   f.cfg.profileTimestamps.shared=false;f.time(2);f.emit(a,' tail\r\nA2\r\n');f.emit(b,'B2\r\n');
@@ -308,7 +353,7 @@ test('same-profile windows share policy but keep independent line state; other p
 });
 
 test('command audit retains exactly its existing ISO prefix in both recording modes',async f=>{
-  f.cfg.profileTimestamps.profile=true;f.cfg.recordCommands=true;
+  f.cfg.timestampEnabled=true;f.cfg.recordCommands=true;
   for(const mirror of [false,true]) {
     const tab=f.add('profile',{mirror});
     if(mirror) await f.frame(tab,['before'],'before');else f.emit(tab,'before\r\n');
@@ -324,12 +369,12 @@ test('missing timestamp config and explicit disabled remain byte-compatible for 
   const a=f.add('missing'),b=f.add('disabled');f.cfg.profileTimestamps.disabled=false;
   const content='plain\r\n中文🙂\r\n\r\npartial';f.emit(a,content);f.emit(b,content);
   assert.equal(await f.stop(a),content);assert.equal(await f.stop(b),content);
-  f.cfg.profileTimestamps.bad=true;f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH\nmm';
+  f.cfg.timestampEnabled=true;f.cfg.timestampFormat='custom';f.cfg.timestampCustomFormat='HH\nmm';
   const c=f.add('bad');f.emit(c,'fallback\r\n');assert.equal(await f.stop(c),f.prefix(0)+'fallback\r\n');
 });
 
 test('write failure stops only the affected recording and exposes an error without throwing',async f=>{
-  f.cfg.profileTimestamps.profile=true;const a=f.add(),b=f.add();
+  f.cfg.timestampEnabled=true;const a=f.add(),b=f.add();
   const state=f.state(a),recording=state.recording;await recording.writer.tail;
   fs.closeSync(recording.writer.fd);f.emit(a,'CANNOT-WRITE\r\n');
   assert.equal(await recording.chain,false);await until(()=>recording.writer.closed,'failed file closure');

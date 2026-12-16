@@ -142,40 +142,89 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
 
  // Exercise real timestamp controls before the existing bilingual/theme matrix.
  assert.equal(await page.locator('.asl-timestamp [role=switch]').count(),1,'The timestamp heading has a global switch');
- assert.equal(await page.getByRole('switch',{name:'启用时间戳',exact:true}).getAttribute('aria-checked'),'true');
- assert(await page.locator('#tsm-timestamp-global-status').isHidden());
- await page.evaluate(()=>{delete config.store.autoSessionLogger.timestampEnabled;logSettings.render();});
- assert.equal(await page.locator('#tsm-timestamp-enabled').getAttribute('aria-checked'),'true','Existing beta settings default to globally enabled');
+ const master=page.locator('#tsm-timestamp-enabled'),globalStatus=page.locator('#tsm-timestamp-global-status');
+ const timestampCells=page.locator('.asl-timestamp-cell select');
+ const statusText={
+   'zh-CN':'开启后，所有会话都会启用时间戳。你可以单独关闭某个会话的时间戳。',
+   'en-US':'Turning this on enables timestamps for all sessions. You can then disable them for individual sessions.',
+ };
+ // Compare each visible control with the setting the recorder will actually use.
+ const checkTimestampRows=async(enabled,expected)=>{
+   assert.equal(await master.getAttribute('aria-checked'),String(enabled));
+   assert.equal(await globalStatus.isVisible(),!enabled);
+   const rows=await timestampCells.evaluateAll(cells=>Object.fromEntries(cells.map(cell=>{
+     const label=cell.getAttribute('aria-label');
+     const profile=config.store.profiles.find(p=>label===p.name+' · '+logSettings.t('Timestamp'));
+     const effective=timestampTools.getTimestampSettings(config.store.autoSessionLogger,profile.id).enabled;
+     return [profile.id,[cell.value,cell.disabled,effective]];
+   })));
+   assert.deepEqual(rows,Object.fromEntries(Object.entries(expected).map(([id,on])=>[id,[String(on),!enabled,on]])));
+ };
+ assert.equal(await page.getByRole('switch',{name:'启用时间戳',exact:true}).getAttribute('aria-checked'),'false');
+ assert.equal(await page.evaluate(()=>config.store.autoSessionLogger.timestampEnabled),false,'New installations default to off');
+ assert.equal(await globalStatus.textContent(),statusText['zh-CN']);
+ assert.equal(await timestampCells.getAttribute('aria-describedby'),'tsm-timestamp-global-status');
+ await checkTimestampRows(false,{api:false});
  assert.equal(await page.locator('#tsm-timestamp-format option:checked').textContent(),'默认格式');
  assert(await page.locator('#tsm-timestamp-custom').isHidden());
  assert.match(await page.locator('#tsm-timestamp-preview').textContent(),/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]$/);
  assert.deepEqual(await page.locator('.asl-timestamp-cell option').allTextContents(),['启用','禁用']);
- assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'false');
- await page.evaluate(()=>{window.timestampEvents=0;window.addEventListener('tabby-session-suite-timestamp-changed',()=>timestampEvents++);});
- await page.locator('.asl-timestamp-cell select').selectOption('true');
- await page.waitForFunction(()=>config.store.autoSessionLogger.profileTimestamps.api===true&&!logSettings.timestampSaving);
+ await page.evaluate(()=>{
+   window.timestampEvents=0;
+   window.addEventListener('tabby-session-suite-timestamp-changed',()=>timestampEvents++);
+   window.originalProfiles=config.store.profiles;
+   config.store.profiles=[...originalProfiles,{id:'second',name:'second',type:'ssh',group:'prod'}];
+   delete config.store.autoSessionLogger.timestampEnabled;
+   config.store.autoSessionLogger.profileTimestamps={api:true,second:false};
+   logSettings.refreshProfiles();
+ });
+ await checkTimestampRows(false,{api:false,second:false});
+ const apiTimestamp=page.getByLabel('production-api · 时间戳',{exact:true});
+ await master.focus();await master.press('Space');
+ await page.waitForFunction(()=>config.store.autoSessionLogger.timestampEnabled===true&&!logSettings.timestampSaving);
  assert.equal(await page.evaluate(()=>timestampEvents),1);
- await page.locator('#tsm-timestamp-enabled').focus();await page.locator('#tsm-timestamp-enabled').press('Space');
+ assert.deepEqual(await page.evaluate(()=>config.store.autoSessionLogger.profileTimestamps),{});
+ await checkTimestampRows(true,{api:true,second:true});
+ const toggleApi=async value=>{
+   await apiTimestamp.selectOption(String(value));
+   await page.waitForFunction(on=>config.store.autoSessionLogger.profileTimestamps.api===on&&!logSettings.timestampSaving,value);
+ };
+ await toggleApi(false);
+ await checkTimestampRows(true,{api:false,second:true});
+ await page.evaluate(()=>{
+   config.store.profiles.push({id:'new',name:'new-session',type:'ssh',group:'prod'});
+   logSettings.refreshProfiles();
+ });
+ await checkTimestampRows(true,{api:false,second:true,new:true});
+ await toggleApi(true);
+ await checkTimestampRows(true,{api:true,second:true,new:true});
+ await toggleApi(false);
+ // A rejected global switch must not discard the existing per-profile exception.
+ const eventsWithException=await page.evaluate(()=>timestampEvents);
+ await page.evaluate(()=>{window.restoreTimestampSave=config.save;config.save=async()=>{throw Error('Injected failure')};});
+ await master.click();
+ await page.waitForFunction(()=>!!logSettings.timestampSaveError&&!logSettings.timestampSaving);
+ await checkTimestampRows(true,{api:false,second:true,new:true});
+ assert.equal(await page.evaluate(()=>timestampEvents),eventsWithException);
+ await page.evaluate(()=>{config.save=restoreTimestampSave;delete window.restoreTimestampSave;});
+ await master.click();
  await page.waitForFunction(()=>config.store.autoSessionLogger.timestampEnabled===false&&!logSettings.timestampSaving);
- assert.equal(await page.locator('#tsm-timestamp-enabled').getAttribute('aria-checked'),'false');
- assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'true','Global disable must retain the displayed profile choice');
- assert.equal(await page.evaluate(()=>timestampTools.getTimestampSettings(config.store.autoSessionLogger,'api').enabled),false);
- assert(await page.locator('#tsm-timestamp-global-status').isVisible());
- assert(await page.locator('.asl-timestamp-cell select').isEnabled());assert(await page.locator('#tsm-timestamp-format').isEnabled());
- await page.locator('.asl-timestamp-cell select').selectOption('false');await page.waitForFunction(()=>config.store.autoSessionLogger.profileTimestamps.api===false&&!logSettings.timestampSaving);
- await page.locator('.asl-timestamp-cell select').selectOption('true');await page.waitForFunction(()=>config.store.autoSessionLogger.profileTimestamps.api===true&&!logSettings.timestampSaving);
- assert.equal(await page.evaluate(()=>timestampTools.getTimestampSettings(config.store.autoSessionLogger,'api').enabled),false,'Profile edits do not override a disabled global switch');
+ await checkTimestampRows(false,{api:false,second:false,new:false});
+ assert.deepEqual(await page.evaluate(()=>config.store.autoSessionLogger.profileTimestamps),{});
+ assert(await page.locator('#tsm-timestamp-format').isEnabled());
  await page.locator('#tsm-timestamp-format').selectOption('custom');await page.waitForFunction(()=>config.store.autoSessionLogger.timestampFormat==='custom'&&!logSettings.timestampSaving);
  assert(await page.locator('#tsm-timestamp-custom').isEnabled(),'Formats remain editable while globally disabled');
  await page.locator('#tsm-timestamp-enabled').click();await page.waitForFunction(()=>config.store.autoSessionLogger.timestampEnabled===true&&!logSettings.timestampSaving);
- assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'true');
- assert.equal(await page.evaluate(()=>timestampTools.getTimestampSettings(config.store.autoSessionLogger,'api').enabled),true);
- assert(await page.locator('#tsm-timestamp-global-status').isHidden());
+ await checkTimestampRows(true,{api:true,second:true,new:true});
+ await page.evaluate(()=>{config.store.profiles=originalProfiles;delete window.originalProfiles;logSettings.refreshProfiles();});
+ await page.waitForFunction(()=>logSettings.profileEntries.length===1&&!logSettings.logsLoading);
  await page.evaluate(()=>{config.store.autoSessionLogger.timestampEnabled=false;watchers.forEach(fn=>fn());});
  await page.waitForFunction(()=>document.querySelector('#tsm-timestamp-enabled').getAttribute('aria-checked')==='false');
- assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'true');
+ await checkTimestampRows(false,{api:false});
  await page.evaluate(()=>{config.store.autoSessionLogger.timestampEnabled=true;watchers.forEach(fn=>fn());});
  await page.waitForFunction(()=>document.querySelector('#tsm-timestamp-enabled').getAttribute('aria-checked')==='true');
+ await checkTimestampRows(true,{api:true});
+ console.log('PASS timestamps: off by default, all sessions on, individual exceptions, new sessions, failed saves and global reset');
  await page.locator('#tsm-timestamp-format').selectOption('custom');
  await page.waitForFunction(()=>config.store.autoSessionLogger.timestampFormat==='custom'&&!logSettings.timestampSaving);
  const customPattern='YYYY/MM/DD HH:mm:ss.SSS [local] Z';
@@ -220,17 +269,18 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
  await page.locator('#tsm-timestamp-enabled').click();
  await page.waitForFunction(()=>!!config.store.autoSessionLogger.__timestampPending);
  assert.equal(await page.evaluate(()=>timestampTools.getTimestampSettings(config.store.autoSessionLogger.__timestampPending,'api').enabled),true,'Pending global changes use the committed snapshot');
+ assert(await timestampCells.isDisabled(),'An in-flight global save must lock per-profile controls immediately');
  assert.equal(await page.evaluate(()=>timestampEvents),eventsBeforeFailure);
  await page.evaluate(()=>logSettings.render());
  assert.equal(await page.locator('#tsm-timestamp-enabled').getAttribute('aria-checked'),'true');
  assert(await page.locator('#tsm-timestamp-enabled').isDisabled());
  assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'true');
  await page.evaluate(()=>releaseTimestampSave());await page.waitForFunction(()=>!logSettings.timestampSaving&&!config.store.autoSessionLogger.__timestampPending);
- assert.equal(await page.locator('#tsm-timestamp-enabled').getAttribute('aria-checked'),'false');
- assert.equal(await page.locator('.asl-timestamp-cell select').inputValue(),'true');
+ await checkTimestampRows(false,{api:false});
  assert.equal(await page.evaluate(()=>timestampEvents),eventsBeforeFailure+1);
  await page.evaluate(()=>{config.save=timestampSaveOriginal;});
  await page.locator('#tsm-timestamp-enabled').click();await page.waitForFunction(()=>config.store.autoSessionLogger.timestampEnabled===true&&!logSettings.timestampSaving);
+ assert.equal(await page.locator('#tsm-timestamp-custom').inputValue(),customPattern,'The master switch preserves the custom format');
  const eventsBeforeDelayedProfile=await page.evaluate(()=>timestampEvents);
  await page.evaluate(()=>{config.save=()=>new Promise(resolve=>{window.releaseTimestampSave=resolve});});
  await page.locator('.asl-timestamp-cell select').selectOption('false');
@@ -255,9 +305,10 @@ const controller=fs.readFileSync(base+'host-theme.js','utf8'),css=fs.readFileSyn
    for(const key of themes){
      await page.evaluate(key=>{svc.themePreset=key;svc.applyAppearance()},key);
      for(const globallyEnabled of [false,true]){
-     await page.evaluate(enabled=>{config.store.autoSessionLogger.timestampEnabled=enabled;logSettings.render();},globallyEnabled);
+     await page.evaluate(enabled=>{Object.assign(config.store.autoSessionLogger,{timestampEnabled:enabled,profileTimestamps:{}});logSettings.render();},globallyEnabled);
      assert(await page.locator('#tsm-timestamp-enabled').isVisible());
-     assert.equal(await page.locator('#tsm-timestamp-enabled').getAttribute('aria-checked'),String(globallyEnabled));
+     await checkTimestampRows(globallyEnabled,{api:globallyEnabled});
+     if(!globallyEnabled)assert.equal(await globalStatus.textContent(),statusText[lang]);
      if(lang==='en-US')assert(!/[\u3400-\u9fff]/.test(await page.locator('.asl-timestamp').innerText()),'The global switch and disabled status are translated');
      const timestampHeading=await page.locator('.asl-timestamp-heading').evaluate(row=>{const heading=row.querySelector('h5').getBoundingClientRect(),toggle=row.querySelector('#tsm-timestamp-enabled').getBoundingClientRect(),bounds=row.getBoundingClientRect();return {fits:heading.right<=toggle.left&&toggle.right<=bounds.right+1,right:Math.abs(toggle.right-bounds.right)<2,visible:getComputedStyle(row.querySelector('#tsm-timestamp-enabled')).opacity!=='0'};});
      assert.deepEqual(timestampHeading,{fits:true,right:true,visible:true},lang+' '+width+' '+key+' timestamp heading layout');

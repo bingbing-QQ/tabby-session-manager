@@ -3123,9 +3123,9 @@
     "启用时间戳",
     "Enable timestamps"
   ],
-  "Timestamp is globally disabled. Profile choices are kept and take effect when enabled.": [
-    "时间戳已全局禁用；各会话设置会保留，重新启用后生效。",
-    "Timestamp is globally disabled. Profile choices are kept and take effect when enabled."
+  "Timestamp master off hint": [
+    "开启后，所有会话都会启用时间戳。你可以单独关闭某个会话的时间戳。",
+    "Turning this on enables timestamps for all sessions. You can then disable them for individual sessions."
   ],
   "Enabled sessions share this timestamp format.": [
     "已启用时间戳的会话共用此格式。",

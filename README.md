@@ -4,9 +4,9 @@
 
 在 Tabby 侧栏管理会话和分组，按窗口控制 SSH 日志，检查端口转发，切换八套主题。打开 **设置 → 会话管理套件**，可以在“常规”“日志”和“外观”三个页签中调整设置。界面支持简体中文和英文。
 
-## 4.1.6 跨平台支持
+## 4.1.6-beta.4 跨平台测试版
 
-维护者已在 Windows 的原生 Tabby 中试用并验收 4.1.6-beta.3。**macOS 和 Linux 暂为实验性支持。** [候选版自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021)在 Windows、Ubuntu、Intel Mac 和 Apple Silicon Mac 上通过，覆盖构建、隔离安装与卸载、模拟界面和 XTerm 解析。
+本版调整了时间戳总开关。Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
@@ -14,7 +14,7 @@
 
 ## SSH 日志
 
-**按会话启用日志时间戳。** 进入“日志”，打开“时间戳”标题右侧的总开关，再在目标会话一行选择“启用”。总开关默认开启，未配置的会话默认禁用。默认日志示例如下。
+**一键开启或关闭所有会话的时间戳。** 在“日志”中打开“时间戳”右侧的总开关，所有 SSH 会话都会启用时间戳。你可以在每个会话右侧单独禁用或重新启用。总开关默认关闭。关掉后所有会话都不带时间戳，再次开启会清除之前的单会话例外。默认日志示例如下。
 
 ```text
 [2026-12-15 14:32:08] Connected
@@ -33,12 +33,12 @@
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 请避免重复加载同名旧插件或独立日志插件。详见[安装与回退至 4.1.5](docs/INSTALL.md)。

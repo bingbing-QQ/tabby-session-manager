@@ -1,4 +1,4 @@
-/* Tabby Session Suite 4.1.6: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
+/* Tabby Session Suite 4.1.6-beta.4: replacement implementation; see src and docs/REIMPLEMENTATION.md. */
 'use strict';
 const core=require('tabby-core'),coreAngular=require('@angular/core'),common=require('@angular/common');
 const loggerModule=require('./logging'),suiteI18n=require('./i18n'),forwardCheckUI=require('./forward-check-ui');
@@ -293,12 +293,18 @@ class SessionManagerService {
       chain.forEach(id => visited.add(id));
     }
     const plan = { sourceLabel: this.t('会话管理器安全备份'), entries: [], conflicts: [], invalid: [], groupPaths: groups.map(group => group.name), backupGroups: groups, timestampSettings: this.timestampSettingsForBackup(data.timestampSettings) };
+    // Pre-master backups only had individual opt-ins. Preserve those choices
+    // on a fresh restore without enabling every previously unselected profile.
+    if(plan.timestampSettings && !Object.hasOwn(data.timestampSettings,'timestampEnabled')){
+      plan.timestampSettings.timestampEnabled=data.profiles.some(p=>p?.type==='ssh'&&p.timestampEnabled===true);
+    }
     const keys = new Set(this.profiles.map(profile => this.profileIdentityKey(profile)));
     data.profiles.forEach((raw, index) => {
       if (!raw || !raw.name || !['ssh', 'telnet', 'local', 'serial'].includes(raw.type)) { plan.invalid.push({ index: index + 1, message: this.t('名称为空或协议不受支持。') }); return; }
       const options = this.safeBackupOptions(raw.type, raw.options);
       const profile = { name: this.safeImportText(raw.name, 256), type: raw.type, color: this.validColor(raw.color), description: this.safeImportText(raw.description, 2000), host: options.host || options.target || '', port: options.port, username: options.user || options.username || '', groupRef: String(raw.groupRef || ''), groupPath: byId.has(String(raw.groupRef || '')) ? '' : this.canonicalGroupPath(raw.groupPath), backupOptions: options, favorite: raw.favorite === true, confirmBeforeConnect: raw.confirmBeforeConnect === true };
-      if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
+      if(raw.type==='ssh'&&plan.timestampSettings)profile.timestampEnabled=plan.timestampSettings.timestampEnabled&&raw.timestampEnabled===true;
+      else if(raw.type==='ssh'&&typeof raw.timestampEnabled==='boolean')profile.timestampEnabled=raw.timestampEnabled;
       if (['ssh', 'telnet'].includes(raw.type) && !profile.host) profile.pendingHost = true;
       const key = this.profileIdentityKey(profile), conflict = keys.has(key); keys.add(key);
       const entry = { index: index + 1, profile, conflict }; plan.entries.push(entry); if (conflict) plan.conflicts.push(entry);
@@ -1254,9 +1260,15 @@ class SessionManagerService {
     const {DEFAULT_FORMAT,validateTimestampFormat}=require('./timestamp');
     const custom=raw.timestampCustomFormat===undefined?DEFAULT_FORMAT:raw.timestampCustomFormat;
     if(!validateTimestampFormat(custom).ok)return undefined;
-    return {timestampEnabled:timestampEnabled!==false,timestampFormat:format??'default',timestampCustomFormat:custom};
+    return {timestampEnabled:timestampEnabled===true,timestampFormat:format??'default',timestampCustomFormat:custom};
   }
-  safeProfileForBackup(profile) {const backup={sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)},cfg=this.config.store.autoSessionLogger,timestamps=(cfg?.__timestampPending||cfg)?.profileTimestamps;if(profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(timestamps||{},String(profile.id)))backup.timestampEnabled=timestamps[String(profile.id)]===true;return backup;}
+  safeProfileForBackup(profile) {const backup={sourceId:String(profile.id),name:this.safeImportText(profile.name,256),type:profile.type,color:this.validColor(profile.color),groupRef:String(profile.group||''),groupPath:this.displayGroup(profile.group),description:this.safeImportText(profile.description,2000),options:this.safeBackupOptions(profile.type,profile.options),favorite:this.isFavorite(profile.id),confirmBeforeConnect:this.productionRequired(profile)};
+    // Export the effective value even if it was inherited. Older backups
+    // omitted unset profiles because those profiles were disabled by default.
+    const cfg=this.config.store.autoSessionLogger;
+    if(profile.type==='ssh'&&cfg)backup.timestampEnabled=require('./timestamp').isTimestampEnabled(cfg.__timestampPending||cfg,profile.id);
+    return backup;
+  }
   createBackupDocument() {const cfg=this.config.store.autoSessionLogger;return {format:'tabby-session-manager-backup',schemaVersion:2,createdAt:new Date().toISOString(),groups:(this.groups||[]).map(g=>({sourceId:String(g.id),name:g.name,parentSourceId:String(g.parentGroupId||g.parentId||'')})),profiles:(this.profiles||[]).map(p=>this.safeProfileForBackup(p)),timestampSettings:this.timestampSettingsForBackup(cfg?.__timestampPending||cfg)};}
   exportSafeBackup() {this.downloadTextFile('tabby-sessions.tsm-backup.json',JSON.stringify(this.createBackupDocument(),null,2));}
   normalizeImportRecord(input) {
@@ -1308,10 +1320,12 @@ class SessionManagerService {
           const {saveTimestampSettings}=require('./timestamp-config'),{DEFAULT_FORMAT}=require('./timestamp');
           await saveTimestampSettings(this.config,previous=>{
             const patch={},ids=createdIds(),existing=this.liveProfiles().filter(profile=>!ids.has(String(profile.id)));
-            const active=existing.some(profile=>profile.type==='ssh'&&Object.prototype.hasOwnProperty.call(previous.profileTimestamps||{},String(profile.id))&&previous.profileTimestamps[String(profile.id)]===true);
+            const hasExistingSSH=existing.some(profile=>profile.type==='ssh'&&!profile.isTemplate);
             const custom=previous.timestampFormat==='custom'||typeof previous.timestampCustomFormat==='string'&&previous.timestampCustomFormat!==DEFAULT_FORMAT;
             const settings=this.timestampSettingsForBackup(plan.timestampSettings);
-            if(settings&&!active&&!custom&&previous.timestampEnabled!==false)Object.assign(patch,settings);
+            // Only a clean restore can take over the global switch. A merge
+            // must never change the behavior of existing or open sessions.
+            if(settings&&!hasExistingSSH&&!custom&&previous.timestampEnabled!==true&&!Object.keys(previous.profileTimestamps||{}).length)Object.assign(patch,settings);
             if(timestampProfiles.length){patch.profileTimestamps={...previous.profileTimestamps};for(const entry of timestampProfiles)if(this.profileById(entry.id)?.type==='ssh')patch.profileTimestamps[entry.id]=entry.enabled;}
             return patch;
           });

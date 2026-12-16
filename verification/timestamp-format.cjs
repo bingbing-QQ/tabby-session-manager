@@ -62,25 +62,27 @@ assert.equal(timestampPrefix(date,{enabled:true,pattern:'invalid'}),'[2026-12-15
 assert.equal(timestampPrefix(date,{enabled:true}),'[2026-12-15 14:32:08] ');
 
 assert.deepEqual(getTimestampSettings(undefined,'p'),{enabled:false,pattern:DEFAULT_FORMAT});
-assert.deepEqual(getTimestampSettings({timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss',profileTimestamps:{p:true}},'p'),{enabled:true,pattern:'HH:mm:ss'});
-assert.deepEqual(getTimestampSettings({timestampFormat:'default',timestampCustomFormat:'HH',profileTimestamps:{p:true}},'p'),{enabled:true,pattern:DEFAULT_FORMAT});
-assert.deepEqual(getTimestampSettings({timestampFormat:'custom',timestampCustomFormat:'HH\nmm',profileTimestamps:{p:true}},'p'),{enabled:true,pattern:DEFAULT_FORMAT});
-assert.equal(getTimestampSettings({profileTimestamps:Object.create({p:true})},'p').enabled,false);
-assert.equal(getTimestampSettings({profileTimestamps:{p:'true'}},'p').enabled,false);
-assert.equal(getTimestampSettings({profileTimestamps:{p:1}},'p').enabled,false);
-assert.equal(getTimestampSettings({profileTimestamps:{'':true}},null).enabled,false);
-assert.equal(getTimestampSettings({profileTimestamps:{'0':true}},0).enabled,true);
-assert.equal(getTimestampSettings({profileTimestamps:JSON.parse('{"__proto__":true}')},'__proto__').enabled,true);
-assert.equal(getTimestampSettings({profileTimestamps:{}},'__proto__').enabled,false);
-for (const globalEnabled of [undefined,true,false]) {
+assert.deepEqual(getTimestampSettings({timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'HH:mm:ss'},'p'),{enabled:true,pattern:'HH:mm:ss'});
+assert.deepEqual(getTimestampSettings({timestampEnabled:true,timestampFormat:'default',timestampCustomFormat:'HH',profileTimestamps:{p:true}},'p'),{enabled:true,pattern:DEFAULT_FORMAT});
+assert.deepEqual(getTimestampSettings({timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'HH\nmm'},'p'),{enabled:true,pattern:DEFAULT_FORMAT});
+assert.equal(getTimestampSettings({profileTimestamps:{p:true}},'p').enabled,false,'Old per-profile opt-ins cannot turn the master on');
+for(const id of ['new-profile','',null,undefined,0,'__proto__','constructor']){
+  assert.equal(getTimestampSettings({timestampEnabled:true},id).enabled,true);
+  assert.equal(getTimestampSettings({timestampEnabled:false},id).enabled,false);
+}
+assert.equal(getTimestampSettings({timestampEnabled:true,profileTimestamps:Object.create({p:false})},'p').enabled,true);
+assert.equal(getTimestampSettings({timestampEnabled:true,profileTimestamps:{'0':false}},0).enabled,false);
+assert.equal(getTimestampSettings({timestampEnabled:true,profileTimestamps:JSON.parse('{"__proto__":false}')},'__proto__').enabled,false);
+assert.equal(getTimestampSettings({timestampEnabled:true,profileTimestamps:{}},'__proto__').enabled,true);
+for (const globalEnabled of [undefined,null,true,false,1,'true','false']) {
   for (const profileEnabled of [undefined,true,false]) {
     const cfg={timestampEnabled:globalEnabled,profileTimestamps:{p:profileEnabled}};
-    assert.equal(getTimestampSettings(cfg,'p').enabled,globalEnabled!==false&&profileEnabled===true);
+    assert.equal(getTimestampSettings(cfg,'p').enabled,globalEnabled===true&&profileEnabled!==false);
     assert.equal(cfg.profileTimestamps.p,profileEnabled,'Global resolution must not overwrite profile choices');
   }
 }
 assert.deepEqual(getTimestampSettings({timestampEnabled:false,timestampFormat:'custom',timestampCustomFormat:'HH:mm',profileTimestamps:{p:true}},'p'),{enabled:false,pattern:'HH:mm'});
-const frozen = Object.freeze({timestampFormat:'custom',timestampCustomFormat:'HH:mm',profileTimestamps:Object.freeze({p:true})});
+const frozen = Object.freeze({timestampEnabled:true,timestampFormat:'custom',timestampCustomFormat:'HH:mm',profileTimestamps:Object.freeze({p:true})});
 assert.deepEqual(getTimestampSettings(frozen,'p'),{enabled:true,pattern:'HH:mm'});
 
 // Subprocess TZ isolates calendar/DST verification from the machine's timezone.

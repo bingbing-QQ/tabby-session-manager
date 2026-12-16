@@ -36,7 +36,7 @@ class FrameMirror {
 }
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'tabby-recovery-regression-'));let cases=0;
 function fixture(mirror){
-  const directory=fs.mkdtempSync(path.join(base,mirror?'mirror-':'fallback-')),cfg=defaults(directory);cfg.defaultDirectory=directory;cfg.profileTimestamps={p:true};
+  const directory=fs.mkdtempSync(path.join(base,mirror?'mirror-':'fallback-')),cfg=defaults(directory);cfg.defaultDirectory=directory;cfg.timestampEnabled=true;cfg.profileTimestamps={p:true};
   let now=new Date(2026,11,15,14,32,8).getTime();
   const logger=new Recorder({store:{autoSessionLogger:cfg},save:async()=>{}},{},null,{home:directory,appData:directory,host:{},now:()=>now});
   const tab={profile:{id:'p',name:'recovery',type:'ssh',options:{host:'example.invalid'}},session:{open:true,output$:signal(),destroyed$:signal()},sessionChanged$:signal(),input$:signal(),resize$:signal()};

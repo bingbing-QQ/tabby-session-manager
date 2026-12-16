@@ -4,9 +4,9 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.6 for Windows, macOS and Linux
+## 4.1.6-beta.4 for Windows, macOS and Linux
 
-The maintainer tested and accepted 4.1.6-beta.3 in native Tabby on Windows. **Support for macOS and Linux is experimental.** The candidate passed [automated checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021) for builds, isolated installation and removal, simulated UI and XTerm parsing on Windows, Ubuntu, Intel Macs and Apple Silicon Macs.
+This beta changes the timestamp switch. Windows is the primary test platform. Support for macOS and Linux is experimental.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
@@ -14,7 +14,7 @@ The maintainer tested and accepted 4.1.6-beta.3 in native Tabby on Windows. **Su
 
 ## SSH logging
 
-**Timestamps for selected profiles.** Under Logging, turn on the switch beside Timestamp and select Enabled in the desired profile's row. The global switch defaults to on. Each profile defaults to Disabled until configured. A log using the default format looks like this.
+**Toggle timestamps for all SSH sessions.** The Timestamp switch under Logging defaults to off. Turn it on to enable timestamps for every session. Disable or re-enable individual profiles in their rows. Turning the switch off disables timestamps everywhere. Turning it back on resets all exceptions. The default format looks like this.
 
 ```text
 [2026-12-15 14:32:08] Connected
@@ -33,12 +33,12 @@ Locate the plugin folder in Tabby. Quit Tabby and back up your configuration, pl
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.4.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).

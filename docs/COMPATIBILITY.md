@@ -1,8 +1,8 @@
 # 兼容与验证 / Compatibility
 
-## 4.1.6
+## 4.1.6-beta.4
 
-维护者已在 Windows 的原生 Tabby 中试用并验收 4.1.6-beta.3。**macOS 和 Linux 暂为实验性支持。** [候选版自动化测试](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021)在 Windows、Ubuntu、Intel Mac 和 Apple Silicon Mac 上通过，覆盖构建、隔离安装与卸载、模拟界面和 XTerm 解析。
+Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。beta.4 更新了时间戳总开关，需要单独验收。
 
 本版要求 Tabby 1.0.238 或更高版本。macOS 和 Linux 上的原生快捷键、文件管理器和实际设备仍需实机验证。详见[4.1.6 验证记录](VALIDATION-v4.1.6.md)。
 
@@ -24,7 +24,7 @@
 
 ### English
 
-The maintainer tested and accepted 4.1.6-beta.3 in native Tabby on Windows. **Support for macOS and Linux is experimental.** The candidate passed [automated checks](https://github.com/bingbing-QQ/tabby-session-manager/actions/runs/49565353021) for builds, isolated installation and removal, simulated UI and XTerm parsing on Windows, Ubuntu, Intel Macs and Apple Silicon Macs. This version requires Tabby 1.0.238 or later. Native keyboard shortcuts, file managers and physical devices still need testing on macOS and Linux. See the [4.1.6 validation report](VALIDATION-v4.1.6.md).
+Windows is the primary validation platform. Support for macOS and Linux is experimental. The new timestamp behavior in beta.4 needs a fresh native check. This version requires Tabby 1.0.238 or later. See the [validation notes](VALIDATION-v4.1.6.md).
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.

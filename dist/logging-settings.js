@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path');
 const {Buffer}=require('buffer');
 const suiteI18n=require('./i18n');
 const suiteSettingsUI=require('./suite-settings-ui');
-const {DEFAULT_FORMAT,validateTimestampFormat,formatTimestamp}=require('./timestamp');
+const {DEFAULT_FORMAT,validateTimestampFormat,formatTimestamp,isTimestampEnabled}=require('./timestamp');
 const {saveTimestampSettings:saveTimestampConfig,TIMESTAMP_KEYS:timestampKeys,queueConfigSave}=require('./timestamp-config');
 const {DirectoryStore,profileLogTag,filename,defaults,createFreshViewCopy,profileDirectoryKey,retiredAliases,committedLoggingConfig,queueLoggingWrite}=require('./logging-core');
 const {resolveLogDirectory}=require('./desktop-paths');
@@ -22,6 +22,7 @@ class AutoLoggerSettingsTabComponent {
     const id=String(entry.id||'');
     return this.saveTimestampSettings(previous=>{
       if(!id||!(this.config.store.profiles||[]).some(profile=>String(profile.id||'')===id&&profile.type==='ssh'&&!profile.isTemplate))throw Error('Timestamp profile no longer exists');
+      if(previous.timestampEnabled!==true)throw Error('Timestamp master is off');
       return {profileTimestamps:{...previous.profileTimestamps,[id]:enabled===true}};
     });
   }
@@ -30,18 +31,27 @@ class AutoLoggerSettingsTabComponent {
     select.setAttribute('aria-label',this.profileName(entry)+' · '+this.t('Timestamp'));select.title=this.t('Timestamp');
     for(const [value,text]of [['true','Timestamp enabled'],['false','Timestamp disabled']]){const option=el('option',null,this.t(text));option.value=value;select.append(option);}
     const cfg=this.committedTimestampConfig(),id=String(entry.id||'');
-    select.value=String(Object.prototype.hasOwnProperty.call(cfg.profileTimestamps||{},id)&&cfg.profileTimestamps[id]===true);select.disabled=!!this.timestampSaving||!id||id==='undefined';
-    if(cfg.timestampEnabled===false)select.setAttribute('aria-describedby','tsm-timestamp-global-status');
+    select.value=String(isTimestampEnabled(cfg,id));
+    select.disabled=!!this.timestampSaving||cfg.timestampEnabled!==true||!id||id==='undefined';
+    if(cfg.timestampEnabled!==true)select.setAttribute('aria-describedby','tsm-timestamp-global-status');
     select.addEventListener('change',async()=>{const enabled=select.value==='true';select.disabled=true;try{await this.setProfileTimestamp(entry,enabled);this.timestampSaveError='';}catch(error){this.timestampSaveError=String(error?.message||error);}this.render();});
     cell.append(select);return cell;
   }
   renderTimestampSettings(el) {
     const cfg=this.committedTimestampConfig(),section=el('section','asl-timestamp');
     const headingRow=el('div','asl-timestamp-heading'),heading=el('h5',null,this.t('Timestamp')),toggleControl=el('div','asl-timestamp-toggle'),toggle=el('button','asl-switch');
-    heading.title=this.t('Enabled sessions share this timestamp format.');toggle.id='tsm-timestamp-enabled';toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',this.t('Enable timestamps'));toggle.setAttribute('aria-checked',String(cfg.timestampEnabled!==false));toggle.disabled=!!this.timestampSaving;
-    toggle.addEventListener('click',async()=>{if(toggle.disabled)return;toggle.disabled=true;try{await this.saveTimestampSettings(previous=>({timestampEnabled:previous.timestampEnabled===false}));this.timestampSaveError='';}catch(error){this.timestampSaveError=String(error?.message||error);}this.render();});
-    toggleControl.append(el('span',null,this.t(cfg.timestampEnabled!==false?'Timestamp enabled':'Timestamp disabled')),toggle);headingRow.append(heading,toggleControl);section.append(headingRow);
-    const globalStatus=el('p','asl-help text-muted asl-timestamp-global-status',this.t('Timestamp is globally disabled. Profile choices are kept and take effect when enabled.'));globalStatus.id='tsm-timestamp-global-status';globalStatus.hidden=cfg.timestampEnabled!==false;globalStatus.setAttribute('aria-live','polite');section.append(globalStatus);if(!globalStatus.hidden)toggle.setAttribute('aria-describedby',globalStatus.id);
+    const enabled=cfg.timestampEnabled===true;
+    heading.title=this.t('Enabled sessions share this timestamp format.');toggle.id='tsm-timestamp-enabled';toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',this.t('Enable timestamps'));toggle.setAttribute('aria-checked',String(enabled));toggle.disabled=!!this.timestampSaving;
+    toggle.addEventListener('click',async()=>{
+      if(toggle.disabled)return;
+      toggle.disabled=true;
+      for(const select of this.mount?.querySelectorAll?.('.asl-timestamp-cell select')||[])select.disabled=true;
+      try{await this.saveTimestampSettings({timestampEnabled:!enabled});this.timestampSaveError='';}
+      catch(error){this.timestampSaveError=String(error?.message||error);}
+      this.render();
+    });
+    toggleControl.append(el('span',null,this.t(enabled?'Timestamp enabled':'Timestamp disabled')),toggle);headingRow.append(heading,toggleControl);section.append(headingRow);
+    const globalStatus=el('p','asl-help text-muted asl-timestamp-global-status',this.t('Timestamp master off hint'));globalStatus.id='tsm-timestamp-global-status';globalStatus.hidden=enabled;globalStatus.setAttribute('aria-live','polite');section.append(globalStatus);if(!enabled)toggle.setAttribute('aria-describedby',globalStatus.id);
     const fields=el('div','asl-timestamp-fields'),modeRow=el('div','asl-timestamp-row'),modeLabel=el('label',null,this.t('Timestamp format label')),mode=el('select','form-select');
     mode.id='tsm-timestamp-format';modeLabel.htmlFor=mode.id;
     for(const [value,text]of [['default','Default timestamp format'],['custom','Custom timestamp format']]){const option=el('option',null,this.t(text));option.value=value;mode.append(option);}

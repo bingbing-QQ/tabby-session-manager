@@ -1,5 +1,13 @@
 # 4.1.6 验证记录 / Validation
 
+## 4.1.6-beta.4
+
+2026-12-16。总开关改为默认关闭，每次打开时所有会话启用，允许逐会话调整。回归范围包含新建和临时会话、重复切换、半行、格式保留、保存失败、重连、备份恢复及中英文主题。旧版实机验收不沿用到本版。
+
+The beta.4 master switch defaults to off and enables all SSH sessions on each activation. Test coverage includes profile exceptions, switching during recording, persistence failures and restoration. Earlier native acceptance applies only to the earlier build.
+
+## 历史记录 / Previous build
+
 2026-12-15，目标宿主 Tabby 1.0.238。维护者在 Windows 原生 Tabby 中试用了 4.1.6-beta.3，反馈未发现问题。macOS 和 Linux 暂为实验性支持。
 
 ## 验收版本和正式构建
