@@ -1,4 +1,14 @@
-# 4.1.6-beta.6
+# 4.1.6 正式发布流程
+
+使用维护者已验收的 4.1.6-beta.6 和[发布检查](RELEASE_CHECKLIST.md)。本版此前基于 beta.3 生成的同名附件和上线准备记录已作废。请核对 TGZ 摘要及来源提交。
+
+1. 在独立的发布目录保留原始验收包 `artifacts/accepted-candidate/tabby-session-manager-4.1.6-beta.6.tgz`，检查 SHA-256 与 `release-readiness.json` 一致。保留 `verified-candidate.json`。正式包封存时只允许两个运行文件的版本标识变化。
+2. 从最终提交重建，在 Windows 本机和 GitHub Actions 上运行核心检查、隔离安装和界面测试。检查 XTerm 结果为 PASS。维护者原生验收单独记录。
+3. 在线准备使用 `node scripts/prepare-npm-release.cjs`。该步骤核对账户、权限、现有版本和受控包，再使用 `node scripts/check-release.cjs` 核查。已填写的在线证明仅在本次发布目录保留，有效期为 24 小时。摘要须与离线产物一致。
+4. 确认目标版本尚未发布并取得发布授权后，仅对该包执行一次 `node scripts/publish-verified-release.cjs --confirm 4.1.6`。按 npm 官方提示完成双重认证。遇到超时或返回不明确先回查注册表的指定版本、latest 和完整性值。
+5. 核对 main、v4.1.6 和发行附件源码指向同一提交。确认公开 npm 包与 TGZ 相同。上传安装 ZIP、源码 ZIP、TGZ 和 SHA256SUMS.txt，核对后将 GitHub Release 设为最新正式版。另查 Tabby 插件搜索索引，索引可能延迟更新。
+
+## 4.1.6-beta.6（历史记录）
 
 2026-12-16。本轮准备本地测试包，复验分段输出、自动换行和终端重绘对日志查看速度及内容的影响。保留测试包、运行文件摘要和[验证记录](VALIDATION-v4.1.6.md)。按[发布检查](RELEASE_CHECKLIST.md)核对本版的实机结果，记录维护者验收结论后再准备正式版。此前的验收、封包与在线证明仅供历史核对。
 

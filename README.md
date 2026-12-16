@@ -4,9 +4,11 @@
 
 在 Tabby 侧栏管理会话和分组，按窗口控制 SSH 日志，检查端口转发，切换八套主题。打开 **设置 → 会话管理套件**，可以在“常规”“日志”和“外观”三个页签中调整设置。界面支持简体中文和英文。
 
-## 4.1.6-beta.6 跨平台测试版
+## 4.1.6 正式版
 
-大量输出结束、命令提示符已经出现时，从“会话信息”查看日志有时仍要等很久。本版减少了处理分段输出、自动换行和终端重绘时的重复工作，缩短准备日志的等待时间。Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。
+持续输出时可以直接查看日志。4.1.6 修复了日志积压超过 5 秒时可能误报同步失败的问题，并减少对分段输出和自动换行内容的重复处理。大量输出结束、提示符刚出现时，也可以立即点击“查看”。
+
+需要 Tabby 1.0.238 或更高版本。Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
@@ -16,7 +18,7 @@
 
 **边记录边查看。** 在“会话信息”中点击“查看”，插件会为当前窗口生成独立快照，内容截至点击时已收到的输出。准备期间显示“正在准备日志”，同一窗口的重复点击不会再打开一份。后续输出继续写入原日志。要看新内容，等准备完成后再点一次“查看”。
 
-**一键开启或关闭所有会话的时间戳。** 在“日志”中打开“时间戳”右侧的总开关，所有 SSH 会话都会启用时间戳。你可以在每个会话右侧单独禁用或重新启用。总开关默认关闭。关掉后所有会话都不带时间戳，再次开启会清除之前的单会话例外。默认日志示例如下。
+**设置时间戳。** “日志”页的“时间戳”总开关默认关闭。每次打开时，所有 SSH 会话都会启用时间戳，包括已连接的窗口、临时连接和新会话。可以按会话单独禁用或重新启用，同一会话的多个窗口共用设置。关闭总开关会禁用全部时间戳并清除例外。切换时间戳不会启动已停止的记录。默认日志示例如下。
 
 ```text
 [2026-12-15 14:32:08] Connected
@@ -31,19 +33,21 @@
 
 ## 安装与升级
 
-在 Tabby 中打开插件目录，记下路径。完全退出 Tabby 后，备份配置、插件目录和日志目录映射。在插件根目录运行对应系统的命令。以下示例使用本地安装包，请将路径替换为实际位置。
+在 Tabby 的 **设置 → 插件** 中搜索 `session-manager`。如需指定版本，可通过 [npm 安装 4.1.6](https://www.npmjs.com/package/tabby-session-manager/v/4.1.6)，或从 [GitHub 正式版](https://github.com/bingbing-QQ/tabby-session-manager/releases/tag/v4.1.6) 下载 TGZ 或安装 ZIP。
+
+使用 npm 时，先在 Tabby 中打开插件目录，记下路径。完全退出 Tabby，备份配置、插件目录和日志目录映射，然后在插件根目录运行对应系统的命令。
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-请避免重复加载同名旧插件或独立日志插件。详见[安装与回退至 4.1.5](docs/INSTALL.md)。
+重新启动 Tabby，确认只加载一份会话管理套件。请避免同时加载旧的独立日志插件。详见[离线安装与回退至 4.1.5](docs/INSTALL.md)。
 
 ## 常用功能
 
@@ -57,7 +61,7 @@ npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.6.tgz" --save-exac
 
 ## 验证与数据行为
 
-声明的最低 Tabby 版本为 1.0.238。详见[兼容说明](docs/COMPATIBILITY.md)和[4.1.6 验证记录](docs/VALIDATION-v4.1.6.md)。
+2026 年 12 月 16 日，维护者在 Windows 的 Tabby 1.0.238 上实测并确认 4.1.6-beta.6 通过验收。详见[兼容说明](docs/COMPATIBILITY.md)和[4.1.6 验证记录](docs/VALIDATION-v4.1.6.md)。
 
 新安装默认开启自动日志，命令输入记录默认关闭。日志是本地明文文件，插件不自动清理日志，也不内置日志上传或遥测。启用输入记录可能写入密码或令牌，请妥善保管配置、日志和凭据。详见[隐私说明](PRIVACY.md)。
 

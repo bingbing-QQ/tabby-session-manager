@@ -1,10 +1,14 @@
 {
-  "version": "4.1.6-beta.6",
-  "channel": "beta",
+  "version": "4.1.6",
+  "channel": "latest",
   "published": false,
   "localCandidate": "4.1.6-beta.6",
-  "maintainerReportedNativeAcceptance": false,
+  "maintainerReportedNativeAcceptance": true,
   "independentNativeAutomation": false,
-  "targetHost": "Tabby 1.0.238 / Windows, macOS, Linux",
-  "baselineVersion": "4.1.5"
+  "targetHost": "Tabby 1.0.238 / Windows (maintainer tested), macOS and Linux (experimental)",
+  "baselineVersion": "4.1.5",
+  "localCandidatePackage": "artifacts/accepted-candidate/tabby-session-manager-4.1.6-beta.6.tgz",
+  "localCandidatePackageSha256": "6c3217afead1c8c4897b5f4e6128008e217f244b64338ba5d81bd80942045003",
+  "acceptanceSource": "On 2026-12-16 the maintainer reported that the installed 4.1.6-beta.6 passed native testing on Windows with Tabby 1.0.238.",
+  "promotionReason": "Promote the accepted timestamp controls and SSH log-view fixes with changes limited to two runtime version labels."
 }

@@ -2,15 +2,38 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 安装或升级至 4.1.6-beta.6 / Install or upgrade to 4.1.6-beta.6
+## 安装或升级至 4.1.6 / Install or upgrade to 4.1.6
 
-最低 Tabby 版本为 1.0.238。本轮测试版未发布至 npm，macOS 和 Linux 暂为实验性支持。
+[npm 4.1.6](https://www.npmjs.com/package/tabby-session-manager/v/4.1.6) · [GitHub 正式版与下载 / Release and downloads](https://github.com/bingbing-QQ/tabby-session-manager/releases/tag/v4.1.6)
+
+最低 Tabby 版本为 1.0.238。macOS 和 Linux 暂为实验性支持。可以在 Tabby 的 **设置 → 插件** 中搜索 `session-manager`，或按以下步骤手动安装指定版本。
 
 使用 Tabby 的“打开插件目录”确认实际用户插件根目录，便携或自定义安装的路径可能不同。完全退出 Tabby，备份配置、插件目录和日志目录映射。避免重复加载旧内置副本或独立日志插件。在实际插件根目录中选择下列一种安装方式。
 
-Requires Tabby 1.0.238 or later. This beta is distributed as a local archive. Support for macOS and Linux is experimental.
+Requires Tabby 1.0.238 or later. Support for macOS and Linux is experimental. Search for `session-manager` in **Settings → Plugins** in Tabby, or follow the steps below to install a specific version.
 
 Use Tabby's Open Plugins Folder action to find the actual user plugin root, especially for portable or custom installations. Quit Tabby and back up its configuration, plugin folder and path mappings. Avoid loading duplicate copies or the former standalone logger. Choose one installation method below and work from the actual plugin root.
+
+### 从 npm 安装 / Install from npm
+
+```powershell
+# Windows PowerShell
+npm.cmd install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+```sh
+# macOS / Linux
+npm install tabby-session-manager@4.1.6 --save-exact --ignore-scripts --no-audit --no-fund
+```
+
+### 从 GitHub 下载 / Download from GitHub
+
+| 附件 / Asset | 用途 / Use |
+| --- | --- |
+| [tabby-session-manager-4.1.6.tgz](https://github.com/bingbing-QQ/tabby-session-manager/releases/download/v4.1.6/tabby-session-manager-4.1.6.tgz) | 本地 npm 安装 / Local npm installation |
+| [tabby-session-manager-4.1.6.zip](https://github.com/bingbing-QQ/tabby-session-manager/releases/download/v4.1.6/tabby-session-manager-4.1.6.zip) | 手动安装 / Manual installation |
+| [tabby-session-manager-4.1.6-source.zip](https://github.com/bingbing-QQ/tabby-session-manager/releases/download/v4.1.6/tabby-session-manager-4.1.6-source.zip) | 开发源码 / Source for developers |
+| [SHA256SUMS.txt](https://github.com/bingbing-QQ/tabby-session-manager/releases/download/v4.1.6/SHA256SUMS.txt) | 核对下载的文件 / Verify the downloaded archives |
 
 ### 本地 TGZ / Local TGZ
 
@@ -20,12 +43,12 @@ Replace the example path with the local archive path. Keep the archive in place 
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ### 手动安装 ZIP / Manual ZIP
@@ -41,9 +64,9 @@ node_modules/tabby-session-manager/dist/index.js
 
 ### 检查设置 / Check settings
 
-旧配置没有明确保存总开关时，升级后时间戳默认关闭。要在所有会话中启用时间戳，请打开总开关，然后单独禁用不需要的会话。自定义格式保留。
+旧配置没有明确保存总开关时，升级后时间戳默认关闭。每次打开总开关时，所有 SSH 会话都会启用时间戳，包括已连接的窗口、临时连接和新会话。可再按会话单独禁用或启用。关闭总开关会清除例外并保留自定义格式。设置保存成功后从下一条新行生效，已有内容和未完成的行保持原样。
 
-If the old configuration has no saved master switch, timestamps start off. Enable them globally, then disable individual profiles as needed. Custom formats are retained.
+If the old configuration has no saved master switch, timestamps start off. Each time you turn the switch on, timestamps apply to all SSH sessions, including active windows, temporary connections and new profiles. You can then disable or re-enable timestamps per profile. Turning the switch off clears exceptions and preserves the custom format. A successful save affects new lines. Existing lines and the line in progress keep their original formatting.
 
 重新打开 Tabby，在 **设置 → 会话管理套件 → 日志** 检查默认目录和各会话目录。跨系统同步时，重新选择当前系统无法识别的路径。详见[时间戳设置](TIMESTAMPS.md)和[兼容说明](COMPATIBILITY.md)。
 
@@ -51,27 +74,15 @@ Reopen Tabby and check the default and profile directories in **Settings → Ses
 
 ### 检查日志查看功能 / Check active log viewing
 
-从 beta.4 或 beta.5 升级无需重设时间戳。在开启日志记录的测试 SSH 窗口中，使用带序号的测试输出检查两种情况。
+在开启日志记录的测试 SSH 窗口中，使用带序号的输出检查两种情况。
 
 1. 缩窄窗口，让长行自动换行。大量输出结束、命令提示符出现后，立即点击 **会话信息 → 查看**。记录从点击到打开的用时，检查行号是否连续，最后一行和提示符是否完整。
 2. 持续输出时再点 **查看**。出现“正在准备日志”时请等待。确认原日志继续增长。再次查看时应能看到后续输出，第一份快照内容应保持不变。
 
-Timestamp settings carry over from beta.4 and beta.5. Use numbered test output in an SSH window with recording enabled.
+Use numbered test output in an SSH window with recording enabled.
 
 1. Narrow the window so long lines wrap. As soon as the shell prompt returns after a burst of output, click **Session Info → View**. Note how long it takes to open. Check the line numbers, the last line and the prompt.
 2. Click **View** during continuous output. Wait while “Preparing log” is visible. Check that the original log continues to grow. Click **View** again to see the later output and confirm the first snapshot stays unchanged.
-
-### 回退至 beta.5 / Return to beta.5
-
-完全退出 Tabby，恢复 beta.5 的插件目录备份，或在上面的 TGZ 安装命令中改用本地 `tabby-session-manager-4.1.6-beta.5.tgz`。请保留日志和配置。回退后，处理分段输出、自动换行或重绘时仍可能积压，导致提示符出现后查看日志需要较长时间。
-
-Quit Tabby and restore your beta.5 plugin folder backup, or use your local `tabby-session-manager-4.1.6-beta.5.tgz` in the installation command above. Keep your logs and settings. In beta.5, fragmented output, wrapped lines or redraws can still delay log viewing after the prompt returns.
-
-### 回退至 beta.4 / Return to beta.4
-
-如需回退，完全退出 Tabby，恢复升级前备份的插件目录，或在上面的 TGZ 安装命令中改用本地 `tabby-session-manager-4.1.6-beta.4.tgz`。请保留日志和配置。回退后，持续输出时查看日志仍可能遇到原来的超时。
-
-Quit Tabby and restore the plugin folder you backed up before upgrading, or use your local `tabby-session-manager-4.1.6-beta.4.tgz` in the installation command above. Keep your logs and settings. Returning to beta.4 also brings back the potential timeout during sustained output.
 
 ## 回退至 4.1.5 / Roll back to 4.1.5
 
@@ -89,9 +100,13 @@ npm.cmd install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-a
 npm install tabby-session-manager@4.1.5 --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
-也可以使用本地 `tabby-session-manager-4.1.5.tgz` 替换上方 TGZ 安装示例中的测试包。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
+也可以从 [4.1.5 正式版](https://github.com/bingbing-QQ/tabby-session-manager/releases/tag/v4.1.5) 下载 `tabby-session-manager-4.1.5.tgz`，替换上方本地安装示例中的包名。若使用 4.1.5 安装 ZIP，解压后确认 `node_modules/tabby-session-manager/package.json` 和 `node_modules/tabby-session-manager/dist/index.js` 直接存在。源码 ZIP 供开发用。
 
-You can also substitute a local `tabby-session-manager-4.1.5.tgz` in the installation example. For a 4.1.5 installation ZIP, check that `package.json` and `dist/index.js` sit directly inside `node_modules/tabby-session-manager`. The source ZIP is for development.
+You can also download `tabby-session-manager-4.1.5.tgz` from the [4.1.5 release](https://github.com/bingbing-QQ/tabby-session-manager/releases/tag/v4.1.5) and use it in the local installation example. For a 4.1.5 installation ZIP, check that `package.json` and `dist/index.js` sit directly inside `node_modules/tabby-session-manager`. The source ZIP is for development.
+
+回退后请逐一核对时间戳。4.1.5 中未单独设置的会话默认禁用时间戳。持续输出时查看日志也可能再次遇到超时。
+
+After rolling back, check each profile’s timestamp setting. In 4.1.5, profiles without an explicit setting default to timestamps off. Viewing a log during sustained output may time out again.
 
 ## 配置和日志 / Settings and logs
 

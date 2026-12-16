@@ -1,4 +1,13 @@
-# 4.1.6-beta.6 开发交接
+# 4.1.6 开发交接
+
+2026-12-16。维护者在 Windows 的 Tabby 1.0.238 中实测并确认 [4.1.6-beta.6](https://github.com/bingbing-QQ/tabby-session-manager/commit/f7604a2d3e37e68fa31553fcb6a9aa519de2836b) 通过验收。4.1.6 正式包以该版本为基础。此前以 beta.3 准备的同名包已废弃。macOS 和 Linux 保持实验性支持。
+
+- 验收 TGZ 的 SHA-256 为 `6c3217afead1c8c4897b5f4e6128008e217f244b64338ba5d81bd80942045003`。本机安装的 40 个文件均与包内原始字节一致。源码重建得到同一 TGZ。正式运行文件中 17 个逐字节相同，另两个只改入口横幅和日志头的版本号。
+- 运行时行为沿用 beta.4 的时间戳规则、beta.5 的快照边界和 beta.6 的增量处理。注意查看时的文件同步、临时副本及系统查看器属于不同环节。故障复测应分别核对，再比对行号、时间戳和文件字节。
+- 维护源码在 `src/`。使用 Node.js 24、npm 11，运行 `node scripts/build.cjs`、`git diff --exit-code -- dist`、`node scripts/check-desktop.cjs`，按下文的通用环境准备界面测试。用户配置、日志、原始验收包及联网发布证明均保留在仓库之外或忽略目录。
+- 后续维护从正式 [v4.1.6](https://github.com/bingbing-QQ/tabby-session-manager/tree/v4.1.6) 和最新 main 核对。仓库保留的是封包阶段的发布检查初始值，`published: false` 只描述封包时点。线上版本以 npm 和 GitHub 发行记录为准。参阅[验证记录](VALIDATION-v4.1.6.md)与[发布流程](PUBLISHING.md)。
+
+## 4.1.6-beta.6 开发记录
 
 2026-12-16。用户在 beta.5 上发现，SSH 测试输出已停止并返回提示符，“会话信息 → 查看”仍长时间显示“正在准备日志”。本版在 beta.5 的点击快照基础上改善分段到达、软换行及包含终端控制序列的性能。保留 beta.4 时间戳策略。当前为本地测试版，正式基线仍为 4.1.5。
 

@@ -1,6 +1,6 @@
 # 隐私与日志 / Privacy and logging
 
-适用于 4.1.6-beta.6。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
+适用于 4.1.6。本插件没有内置遥测或日志上传功能。Tabby、系统及云盘客户端各自管理网络和同步行为。
 
 ## 本机数据
 
@@ -10,7 +10,7 @@
 
 日志以明文写入所选目录。插件尝试以 `0600` 权限创建新日志，Windows 上的访问权限由系统和目录 ACL 控制。插件不额外加密、轮转或清理日志。同名窗口使用独立短 ID 文件名并以独占创建方式避免覆盖已有文件。
 
-时间戳使用接收输出时的本机时钟，并按 SSH 会话 ID 保存开关。安全备份可包含时间戳开关、自定义格式及其中的字面文字。
+时间戳默认关闭，使用本机首次收到该行内容时的时间。每次开启总开关都对全部 SSH 会话生效，可按会话 ID 单独禁用。关闭总开关会清除例外，保留格式和历史日志。安全备份可包含时间戳设置、自定义格式及其中的字面文字。
 
 ## 查看日志时的临时文件
 
@@ -32,7 +32,9 @@
 
 ## English
 
-In 4.1.6-beta.6, logs and exported connection data are local plaintext and may contain secrets. New installations enable automatic output logging. Input recording defaults to off but can capture sensitive input when enabled. The plugin requests mode `0600` for new logs. Windows access depends on system and directory ACLs. The plugin does not encrypt or automatically delete original logs. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
+Version 4.1.6 has no built-in telemetry or log upload. Logs and exported connection data are local plaintext and may contain secrets. New installations enable automatic output logging. Input recording defaults to off but can capture sensitive input when enabled. The plugin requests mode `0600` for new logs. Windows access depends on system and directory ACLs. The plugin does not encrypt or automatically delete original logs. Removing a profile does not guarantee credential erasure because shared-credential protection intentionally retains secrets in some cases.
+
+Timestamps default to off and use the local time when the first part of each line arrives. Enabling the master switch applies timestamps to all SSH sessions. Exceptions are saved by profile ID. Turning the switch off clears exceptions and preserves the format and existing logs. Safe backups can contain timestamp settings and literal text in custom formats.
 
 **Session Info → View** creates a plaintext snapshot in the system temporary directory for the default viewer. It can contain the same sensitive information as the original log, including text displayed briefly before a screen redraw. For an active recording, the snapshot covers output received up to the click. Later output continues to the original file. The plugin tries to remove temporary copies after about 30 minutes and checks for snapshots older than 24 hours on subsequent views. Copies may remain if the app exits early, a file is in use or permissions prevent removal.
 

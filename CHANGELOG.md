@@ -1,28 +1,20 @@
 # Changelog / 版本记录
 
-## 4.1.6-beta.6
+## 4.1.6
 
-- 缩短大量输出结束、出现命令提示符后查看日志的等待时间。对于分段到达的内容、自动换行和控制序列，XTerm 镜像在滚动历史稳定时只重新读取可能变化的区域。
-- 按接收顺序处理各段输出，保留中间重绘及其时间戳。沿用 beta.5 的快照规则，查看时只收录点击前已收到的输出，后续内容继续写入原日志。
+[GitHub 正式版 / Release](https://github.com/bingbing-QQ/tabby-session-manager/releases/tag/v4.1.6) · [npm](https://www.npmjs.com/package/tabby-session-manager/v/4.1.6) · [安装与回退 / Installation and rollback](docs/INSTALL.md)
 
-Opening a log after the shell prompt returns is faster when a burst of output arrives in fragments, wraps across lines or includes control sequences. When scrollback is stable, the XTerm mirror rereads only the part of the screen that may have changed. It still processes each fragment in order, preserving intermediate redraws and their timestamps. As in beta.5, a snapshot covers output received up to the click. Later output continues to the original log.
+### SSH 日志 / SSH logging
 
-## 4.1.6-beta.5
+- 修复持续输出时点击“会话信息 → 查看”可能在 5 秒后误报同步失败的问题。快照保留点击前已收到的输出，后续内容继续写入原日志。准备期间同一窗口只打开一份快照。
+- 减少对分段输出、软换行和重绘内容的重复处理，缩短提示符出现后查看日志的等待时间。保留中间重绘及对应的时间戳。
+- 时间戳默认关闭。每次开启总开关都为所有 SSH 会话启用时间戳，之后可单独调整。关闭总开关会清除例外，保留自定义格式。已保存的更改从下一条新行生效。
 
-- 修复持续输出时点击“会话信息 → 查看”可能在 5 秒后误报 `FLUSH_FAILED` 的问题。插件等待处理点击前已收到的输出并生成独立快照，后续输出继续写入原日志。
-- 同一窗口准备快照期间显示“正在准备日志”并阻止重复查看。连接或录制文件发生变化时，取消旧请求。日志写入或同步、生成快照和调用系统查看器失败时分别提示原因。
-- 保留 beta.4 的时间戳总开关、单会话例外和自定义格式。查看快照不会改变这些设置。
+**Session Info → View** now captures the output received up to the click, even when processing takes longer than five seconds. Each window prepares one snapshot at a time. Later output continues to the original file. The logger reduces repeated work on fragmented output and soft wraps while preserving intermediate redraws and their timestamps.
 
-Viewing an active log in Session Info now waits for output received up to the click, even when processing takes longer than five seconds. Later output continues to the original log. “Preparing log” indicates a pending request. Duplicate requests for that window are suppressed, and changing the connection or recording file cancels the pending view. Separate messages identify write or sync errors, snapshot creation failures and viewer errors. Timestamp behavior is unchanged from beta.4.
+Timestamps default to off. Each time you enable the master switch, all SSH sessions get timestamps. You can then adjust individual profiles. Turning the switch off clears exceptions and preserves the custom format. Saved changes apply to new lines.
 
-## 4.1.6-beta.4
-
-- 时间戳总开关默认关闭。每次打开都为全部 SSH 会话启用时间戳，包括已连接的窗口、临时会话和新会话。可按会话单独关闭或重新打开。关闭总开关会禁用全部会话并清除例外。
-- 切换保留自定义格式和原有日志。新规则从保存成功后的下一行生效。旧配置未保存总开关时默认关闭。备份按会话保存实际状态。
-
-Timestamps default to off. Each time the master switch is enabled, all SSH sessions start with timestamps on. Individual profiles can opt out and back in. Turning the switch off clears exceptions. Existing lines and custom formats are preserved. Configurations without a saved master switch start off.
-
-## 4.1.6 跨平台改动 / Cross-platform changes
+### 跨平台改动 / Cross-platform changes
 
 - 增加 macOS 和 Linux 实验性支持。适配系统配置目录、便携目录、Linux XDG、主目录缩写 `~/` 和 Unicode 文件名。macOS 默认使用 `⌘+⌥+S` 显示或隐藏会话管理器。
 - 支持不同系统的串口设备名和本地工作目录。端口检查可通过 macOS 的 `lsof` 或 Linux 的 `ss` 补充占用进程信息。
@@ -34,6 +26,28 @@ Version 4.1.6 adds experimental macOS and Linux support, platform-specific confi
 [4.1.6 验证记录 / Validation](docs/VALIDATION-v4.1.6.md)
 
 ### 4.1.6 测试版历史 / Prerelease history
+
+### 4.1.6-beta.6
+
+- 缩短大量输出结束、出现命令提示符后查看日志的等待时间。对于分段到达的内容、自动换行和控制序列，XTerm 镜像在滚动历史稳定时只重新读取可能变化的区域。
+- 按接收顺序处理各段输出，保留中间重绘及其时间戳。沿用 beta.5 的快照规则，查看时只收录点击前已收到的输出，后续内容继续写入原日志。
+
+Opening a log after the shell prompt returns is faster when a burst of output arrives in fragments, wraps across lines or includes control sequences. When scrollback is stable, the XTerm mirror rereads only the part of the screen that may have changed. It still processes each fragment in order, preserving intermediate redraws and their timestamps. As in beta.5, a snapshot covers output received up to the click. Later output continues to the original log.
+
+### 4.1.6-beta.5
+
+- 修复持续输出时点击“会话信息 → 查看”可能在 5 秒后误报 `FLUSH_FAILED` 的问题。插件等待处理点击前已收到的输出并生成独立快照，后续输出继续写入原日志。
+- 同一窗口准备快照期间显示“正在准备日志”并阻止重复查看。连接或录制文件发生变化时，取消旧请求。日志写入或同步、生成快照和调用系统查看器失败时分别提示原因。
+- 保留 beta.4 的时间戳总开关、单会话例外和自定义格式。查看快照不会改变这些设置。
+
+Viewing an active log in Session Info now waits for output received up to the click, even when processing takes longer than five seconds. Later output continues to the original log. “Preparing log” indicates a pending request. Duplicate requests for that window are suppressed, and changing the connection or recording file cancels the pending view. Separate messages identify write or sync errors, snapshot creation failures and viewer errors. Timestamp behavior is unchanged from beta.4.
+
+### 4.1.6-beta.4
+
+- 时间戳总开关默认关闭。每次打开都为全部 SSH 会话启用时间戳，包括已连接的窗口、临时会话和新会话。可按会话单独关闭或重新打开。关闭总开关会禁用全部会话并清除例外。
+- 切换保留自定义格式和原有日志。新规则从保存成功后的下一行生效。旧配置未保存总开关时默认关闭。备份按会话保存实际状态。
+
+Timestamps default to off. Each time the master switch is enabled, all SSH sessions start with timestamps on. Individual profiles can opt out and back in. Turning the switch off clears exceptions. Existing lines and custom formats are preserved. Configurations without a saved master switch start off.
 
 ### 4.1.6-beta.3
 
