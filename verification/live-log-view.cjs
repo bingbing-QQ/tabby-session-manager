@@ -192,9 +192,33 @@ async function transitions() {
   console.log('PASS stop, resume, new file and reconnect cancel obsolete views without mixing sessions');
 }
 
+async function batchRecovery() {
+  const f = start(true), r = f.state.recording, mirror = r.mirror;
+  const write = mirror.write.bind(mirror);
+  mirror.write = (text, done) => {
+    write(text, done);
+    // The first frame was reconciled synchronously. The next queued frame
+    // must not remain pending if the terminal is gone before its turn.
+    Object.defineProperty(mirror, 'buffer', {get() { throw Error('disposed screen'); }});
+  };
+  f.emit('rendered\r\n');
+  f.emit('\x1b[31mcontinued\x1b[0m\r');
+  f.emit('\ncomplete\r\n');
+  assert.equal(r.pendingBatch.parts.length, 3);
+  const request = f.view();
+  f.emit('after click\r\n');
+  assert((await request).ok);
+  assert.equal(r.fallbackMode, true);
+  const snapshot = f.header + 'rendered\r\ncontinued\r\ncomplete\r\n';
+  assert.equal(read(opened.at(-1)), snapshot);
+  assert((await f.stop()).ok);
+  assert.equal(read(f.file), snapshot + 'after click\r\n');
+  console.log('PASS losing the screen mid-batch preserves all pending frames and the view boundary');
+}
+
 (async () => {
   const timeout = setTimeout(() => { throw Error('Live log view did not settle'); }, 30000);
-  try { await snapshots(); await errors(); await transitions(); }
+  try { await snapshots(); await errors(); await transitions(); await batchRecovery(); }
   finally {
     await Promise.all([...logger.activeTabs].map(tab => logger.stopCurrentRecording(logger.active.get(tab))));
     logger.ngOnDestroy();

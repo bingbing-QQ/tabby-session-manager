@@ -1,8 +1,23 @@
-# 4.1.6-beta.5 开发交接
+# 4.1.6-beta.6 开发交接
+
+2026-12-16。用户在 beta.5 上发现，SSH 测试输出已停止并返回提示符，“会话信息 → 查看”仍长时间显示“正在准备日志”。本版在 beta.5 的点击快照基础上改善分段到达、软换行及包含终端控制序列的性能。保留 beta.4 时间戳策略。当前为本地测试版，正式基线仍为 4.1.5。
+
+## 复现与修复
+
+- 先输入测试命令，再生成 776 批、每批 20 行的带序号文本。每批在第一行中部和最后一个 CR、LF 之间断开，结束时发回提示符，立刻查看。旧版仅优化整行 CRLF 和有限的屏幕状态，遇到分片时经常反复扫描全部历史行。终端已经显示提示符时，日志队列可能仍有大量未处理数据。截图无法确定原始 SSH 分包方式，回放采用合成数据。
+- `src/logger/logging-core.js` 的 `queueMirrorText` 将未开始的写入放入有界队列。每组最多 512 个片段和 65,536 个 UTF-16 代码单元，超大输入单独分块。查看、调整尺寸、命令注记和持久化都会截断当前组。每个片段保留自己的时间戳和重绘结果。`writeMirrorBatch` 在 XTerm 写入回调中处理下一帧，交由解析器调度时间片。同步回调改用微任务，防止递归堆栈增长。
+- `readTerminalWindow` 从屏幕与滚动历史相交的完整逻辑行开始读取。仅当历史缓冲区和边界行对象保持不变、屏幕尾部与已有记录一致时才增量更新。软换行会合并，半行延续时保留原时间戳。重绘、重排、清屏或缺少可靠边界时，回到完整屏幕比对。追加遇到已保存的行被修改时，废弃原追加位置。镜像失效后，尚未写完的片段按顺序进入追加模式。
+- `verification/browser/timestamp-xterm.cjs` 第 10 组检查半行、分片、命令注记、窄窗口、外观控制、时间戳开关及两次查看的边界。用读取行数的上限捕获重复全量扫描，避免依赖测试主机速度。`verification/live-log-view.cjs` 还检查组内镜像失效的降级路径。
+
+## 复验 beta.6
+
+执行 `node scripts/build.cjs`、`node scripts/seal-local-candidate.cjs`、`node scripts/verify.cjs`，依下文配置本机 XTerm 或锁定的 npm 解析器并执行 `node scripts/verify-ui.cjs`。用 `node scripts/prepare-local-candidate.cjs --destination <新目录>` 离线验证测试包。详见[本版验证记录](VALIDATION-v4.1.6.md)。原生 SSH 和系统文件关联仍须独立验收。保留原版和新版 TGZ 以供离线安装及回退。
+
+## 4.1.6-beta.5 查看超时历史
 
 2026-12-16。本次沿用 beta.4 的时间戳总开关规则，修复活动 SSH 会话持续输出时点击“查看”误报 `FLUSH_FAILED`。当前仅准备本地测试版，正式发布基线仍为 4.1.5。需要单独验收 beta.5。
 
-## 活动日志查看
+### 活动日志查看
 
 - **复现条件**  旧版将整个输出队列的解析、写入和同步与 5 秒定时器竞速。突发 6,880 行时，健康的队列也会超时。等待队列排空后原文件内容完整。单次 XTerm 写入丢失回调仍有独立的超时和降级保护。
 - **点击边界**  `src/logger/logging-core.js` 中的 `viewSessionLog` 调用 `persistRecording`，同步将检查点插入当前记录队列。后续输出排在检查点之后。镜像模式保留该时刻的不可变文本，追加模式按已同步的字节长度读取。生成副本和调用系统查看器都在队列之外。设置页浏览历史文件仍走磁盘复制。
@@ -10,7 +25,7 @@
 - **吞吐量**  普通 CRLF 整行可在时间戳前缀一致且屏幕允许追加时合批，单批最多 64 Ki 个字符。增量写入按已经保存的行数追加。控制序列、软换行、重排、命令注记和备用屏幕需要重新核对屏幕内容。局部滚动区不能合批，否则固定行上的中间帧可能被覆盖。请保留 `verification/browser/timestamp-xterm.cjs` 对 X、Y 两次输出的断言。
 - **界面**  `src/suite-features.methods` 和 `src/session-ui.methods` 在会话信息、打开的窗口和会话日志弹窗共用按连接区分的等待状态。提示由 `src/shared/locales.json` 提供。等待期间仍可切换窗口、停止记录或打开目录。
 
-## 复验 beta.5
+### 复验 beta.5
 
 在 Node.js 24 下执行 `node scripts/build.cjs` 和 `node scripts/seal-local-candidate.cjs`，用 `node verification/live-log-view.cjs` 单测超时、快照边界、失败恢复和连接更换。再执行 `node scripts/verify.cjs`、下文的界面验证及 `node scripts/prepare-local-candidate.cjs --destination <新目录>`。参见[本版验证记录](VALIDATION-v4.1.6.md)。安装时先关闭 Tabby，备份插件和配置，并保留之前的本地 TGZ 以便回退。实际 SSH 和系统查看器的验收结果须另行记录。
 

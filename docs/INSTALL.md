@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English README](../README.en.md)
 
-## 安装或升级至 4.1.6-beta.5 / Install or upgrade to 4.1.6-beta.5
+## 安装或升级至 4.1.6-beta.6 / Install or upgrade to 4.1.6-beta.6
 
 最低 Tabby 版本为 1.0.238。本轮测试版未发布至 npm，macOS 和 Linux 暂为实验性支持。
 
@@ -20,12 +20,12 @@ Replace the example path with the local archive path. Keep the archive in place 
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ### 手动安装 ZIP / Manual ZIP
@@ -51,9 +51,21 @@ Reopen Tabby and check the default and profile directories in **Settings → Ses
 
 ### 检查日志查看功能 / Check active log viewing
 
-在持续输出且正在记录的测试 SSH 窗口中点击 **会话信息 → 查看**。出现“正在准备日志”时请等待。快照打开后，确认原日志继续增长。再次查看时应能看到后续输出，第一份快照内容应保持不变。升级自 beta.4 的用户无需为此重设时间戳。
+从 beta.4 或 beta.5 升级无需重设时间戳。在开启日志记录的测试 SSH 窗口中，使用带序号的测试输出检查两种情况。
 
-In a test SSH window that is recording continuous output, click **Session Info → View**. Wait while “Preparing log” is visible. Check that the original log continues to grow. Click **View** again to see the later output and confirm the first snapshot stays unchanged. Your beta.4 timestamp settings carry over.
+1. 缩窄窗口，让长行自动换行。大量输出结束、命令提示符出现后，立即点击 **会话信息 → 查看**。记录从点击到打开的用时，检查行号是否连续，最后一行和提示符是否完整。
+2. 持续输出时再点 **查看**。出现“正在准备日志”时请等待。确认原日志继续增长。再次查看时应能看到后续输出，第一份快照内容应保持不变。
+
+Timestamp settings carry over from beta.4 and beta.5. Use numbered test output in an SSH window with recording enabled.
+
+1. Narrow the window so long lines wrap. As soon as the shell prompt returns after a burst of output, click **Session Info → View**. Note how long it takes to open. Check the line numbers, the last line and the prompt.
+2. Click **View** during continuous output. Wait while “Preparing log” is visible. Check that the original log continues to grow. Click **View** again to see the later output and confirm the first snapshot stays unchanged.
+
+### 回退至 beta.5 / Return to beta.5
+
+完全退出 Tabby，恢复 beta.5 的插件目录备份，或在上面的 TGZ 安装命令中改用本地 `tabby-session-manager-4.1.6-beta.5.tgz`。请保留日志和配置。回退后，处理分段输出、自动换行或重绘时仍可能积压，导致提示符出现后查看日志需要较长时间。
+
+Quit Tabby and restore your beta.5 plugin folder backup, or use your local `tabby-session-manager-4.1.6-beta.5.tgz` in the installation command above. Keep your logs and settings. In beta.5, fragmented output, wrapped lines or redraws can still delay log viewing after the prompt returns.
 
 ### 回退至 beta.4 / Return to beta.4
 

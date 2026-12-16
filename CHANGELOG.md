@@ -1,5 +1,12 @@
 # Changelog / 版本记录
 
+## 4.1.6-beta.6
+
+- 缩短大量输出结束、出现命令提示符后查看日志的等待时间。对于分段到达的内容、自动换行和控制序列，XTerm 镜像在滚动历史稳定时只重新读取可能变化的区域。
+- 按接收顺序处理各段输出，保留中间重绘及其时间戳。沿用 beta.5 的快照规则，查看时只收录点击前已收到的输出，后续内容继续写入原日志。
+
+Opening a log after the shell prompt returns is faster when a burst of output arrives in fragments, wraps across lines or includes control sequences. When scrollback is stable, the XTerm mirror rereads only the part of the screen that may have changed. It still processes each fragment in order, preserving intermediate redraws and their timestamps. As in beta.5, a snapshot covers output received up to the click. Later output continues to the original log.
+
 ## 4.1.6-beta.5
 
 - 修复持续输出时点击“会话信息 → 查看”可能在 5 秒后误报 `FLUSH_FAILED` 的问题。插件等待处理点击前已收到的输出并生成独立快照，后续输出继续写入原日志。

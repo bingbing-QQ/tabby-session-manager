@@ -1,12 +1,12 @@
 # 兼容与验证 / Compatibility
 
-## 4.1.6-beta.5
+## 4.1.6-beta.6
 
-Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。beta.5 修复持续输出时查看日志的超时问题，沿用 beta.4 的[时间戳规则](TIMESTAMPS.md)。本版需要单独验收。
+Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。beta.6 减少了大量输出结束后积压的日志处理工作，沿用 beta.5 的快照机制和 beta.4 的[时间戳规则](TIMESTAMPS.md)。本版需要单独验收。
 
 本版要求 Tabby 1.0.238 或更高版本。macOS 和 Linux 上的原生快捷键、文件管理器和实际设备仍需实机验证。详见[4.1.6 验证记录](VALIDATION-v4.1.6.md)。
 
-“会话信息 → 查看”需要系统临时目录可写，并由系统默认程序打开快照。大量输出尚在处理时，准备快照可能需要数秒。若提示无法打开，请检查系统是否为 `.log` 或 `.txt` 文件关联了查看器。若等待期间发生重连或切换了录制文件，请重新选择窗口再查看。
+“会话信息 → 查看”需要系统临时目录可写，并由系统默认程序打开快照。出现命令提示符时，插件可能仍在处理先前的输出。等待时间取决于剩余输出量、磁盘速度和系统查看器。若提示无法打开，请检查系统是否为 `.log` 或 `.txt` 文件关联了查看器。若等待期间发生重连或切换了录制文件，请重新选择窗口再查看。
 
 - Windows 和 Linux 默认使用 `Ctrl+Alt+S` 显示或隐藏会话管理器，macOS 使用 `⌘+⌥+S`。自定义快捷键以 Tabby 设置为准。
 - 日志目录支持本机绝对路径和 `~/TabbyLogs`。跨系统同步后，请重新选择无效路径。串口会话使用 `COM3`、`/dev/cu.usbserial` 或 `/dev/ttyUSB0` 等设备名，本地会话支持工作目录。
@@ -26,9 +26,9 @@ Windows 为主要验收平台，macOS 和 Linux 暂为实验性支持。beta.5 �
 
 ### English
 
-Windows is the primary validation platform. Support for macOS and Linux is experimental. Beta.5 fixes the timeout when viewing logs during sustained output and retains the [timestamp behavior](TIMESTAMPS.md) from beta.4. This version requires Tabby 1.0.238 or later and a fresh native check. See the [validation notes](VALIDATION-v4.1.6.md).
+Windows is the primary validation platform. Support for macOS and Linux is experimental. Beta.6 reduces the logging backlog after a burst of output. It retains the snapshot behavior from beta.5 and the [timestamp behavior](TIMESTAMPS.md) from beta.4. This version requires Tabby 1.0.238 or later and a fresh native check. See the [validation notes](VALIDATION-v4.1.6.md).
 
-**Session Info → View** requires a writable temporary directory. Preparing the snapshot can take several seconds when output is queued. If the system cannot open the snapshot, check the default application for `.log` or `.txt` files. If the session reconnects or the recording file changes while the snapshot is being prepared, select the window again and retry.
+**Session Info → View** requires a writable temporary directory. The logger may still be processing earlier output when the shell prompt returns. Opening time depends on the remaining output, disk speed and the system viewer. If the system cannot open the snapshot, check the default application for `.log` or `.txt` files. If the session reconnects or the recording file changes while the snapshot is being prepared, select the window again and retry.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.

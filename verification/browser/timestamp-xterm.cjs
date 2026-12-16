@@ -196,6 +196,54 @@ async function scenario(name,run,options={}) {
     assert.equal(after.toString().split('Session    : parser').length-1,1);
     assert.equal(recording.failureCleaned,true);assert.equal(recording.persistTimer,null);
   });
+  await scenario('view at prompt after fragmented, wrapped output preserves the click boundary',async f=>{
+    const {recording,outputPath,sessionKey}=f.state,buffer=recording.mirror.buffer.active;
+    f.cfg.recordCommands=true;
+    await f.emit('PS> run\r\n');
+    f.tab.input$.next('run\r');
+    const before=await f.body();
+    assert.equal(before.split('\r\n')[0],f.prefix(0)+'PS> run');
+    assert.match(before.slice(before.indexOf('\r\n')+2),/^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\] \[COMMAND\] run\r\n$/);
+
+    // Count physical row reads, not elapsed time. Each fragment should only
+    // revisit the viewport plus the wrapped line crossing into scrollback.
+    const getLine=buffer.getLine,tmpdir=os.tmpdir,views=[],queued=[];
+    let reads=0,expected=recording.logHeader+before;
+    buffer.getLine=function(...args){reads++;return getLine.apply(this,args);};
+    os.tmpdir=()=>path.dirname(outputPath);
+    f.logger.electron.shell={openPath:async file=>{views.push(file);return '';}};
+    try{
+      const count=64;
+      for(let i=0;i<count;i++){
+        f.time(i+1);
+        const prefix=i<=20||i>40?f.prefix(i+1):'';
+        queued.push(f.emit('\x1b[32mrow-'+i+'-'));
+        // Settings change mid-line while earlier fragments are still queued.
+        if(i===20||i===40)await f.save({timestampEnabled:i===40});
+        f.time(i+2);
+        queued.push(f.emit('wrapped-output\x1b[0m\r'),f.emit('\n'));
+        expected+=prefix+'row-'+i+'-wrapped-output\r\n';
+      }
+      f.time(70);queued.push(f.emit('\x1b[?25hPS>'));
+      const view=()=>f.logger.bridge.logView({id:f.tab.profile.id},sessionKey);
+      // Click as soon as the stream stops, without draining the parser first.
+      const first=view();
+      f.time(71);queued.push(f.emit(' next\r\nFOLLOW-UP\r\n'));
+      await Promise.all(queued);
+      assert((await first).ok);assert.equal(views.length,1);
+      assert.equal(recording.fallbackMode,false);
+      assert(buffer.baseY>count,'Narrow terminal should produce soft wraps');
+      assert(reads>0&&reads<=queued.length*12,'Unexpected physical row reads: '+reads);
+      const snapshot=expected+f.prefix(70)+'PS>\r\n';
+      const live=expected+f.prefix(70)+'PS> next\r\n'+f.prefix(71)+'FOLLOW-UP\r\n';
+      assert.equal(fs.readFileSync(views[0],'utf8'),snapshot);
+      assert((await view()).ok);assert.equal(views.length,2);
+      assert.notEqual(views[0],views[1]);assert(!views.includes(outputPath));
+      assert.equal(fs.readFileSync(views[1],'utf8'),live);
+      assert.equal(fs.readFileSync(outputPath,'utf8'),live);
+      assert.equal(fs.readFileSync(views[0],'utf8'),snapshot);
+    }finally{os.tmpdir=tmpdir;buffer.getLine=getLine;}
+  },{cols:9,rows:4});
   console.log('PASS '+evidence.cases.length+' actual XTerm '+evidence.xtermVersion+' parser scenarios ('+evidence.source+'). See artifacts/timestamp-xterm-evidence.json');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{
   evidence.status=process.exitCode?'FAIL':'PASS';

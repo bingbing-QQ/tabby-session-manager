@@ -34,7 +34,7 @@ if (run(parser)) {
   const report = JSON.parse(fs.readFileSync(path.join(root, 'artifacts', 'timestamp-xterm-evidence.json'), 'utf8'));
   if (report.source === parserSource && report.platform === process.platform) {
     if (!packaged && report.status === 'SKIP') parserStatus = 'SKIP';
-    if (report.status === 'PASS' && report.cases.length === 9 && report.cases.every(test => test.status === 'PASS')) parserStatus = 'PASS';
+    if (report.status === 'PASS' && report.cases.length === 10 && report.cases.every(test => test.status === 'PASS')) parserStatus = 'PASS';
   }
 }
 console.log(`UI (${process.platform}, simulated host): ${passed}/${browsers.length} passed. XTerm (${parserSource}): ${parserStatus}.`);

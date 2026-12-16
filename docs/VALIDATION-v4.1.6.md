@@ -1,5 +1,18 @@
 # 4.1.6 验证记录 / Validation
 
+## 4.1.6-beta.6
+
+2026-12-16，Windows，Node.js 24.22.1。以 776 批、每批 20 行的合成输出模拟命令停止后立即查看，最后写入 Windows 风格提示符。比较的是从点击到测试查看器读完副本并返回的时间。旧版两项超过测试观察上限时仍在处理，未测得其最终用时。
+
+| 15,520 行回放 | beta.5 | beta.6 |
+| --- | --- | --- |
+| 每批在行中和 CR、LF 之间切分，连续发送 | 11.01 秒时仍在准备 | 两次为 1.59 秒、1.37 秒 |
+| 目标间隔 20 毫秒，49 列，分片、软换行、颜色、光标控制、命令注记及时间戳 | 13.06 秒时仍在准备 | 65 毫秒 |
+
+17 轮回放共核对 263,840 行，快照、原文件、提示符和时间戳均符合预期。另在 6 组持续写入用例中比对 14 份快照，通过点击边界及旧副本不变性检查。Edge 模拟宿主 5/5，本机 Tabby 内置 XTerm 5.5.0 解析场景 10/10。新增的分片场景还限制缓冲区读取行数，避免性能退化。程序负载、帧数和磁盘速度会影响实际耗时。
+
+The Windows check used Tabby's bundled XTerm parser and isolated disk files. All 17 post-output replays and 6 active logging workloads passed. Input and the system viewer were simulated. Native Tabby, real SSH, editor launch time, macOS and Linux require separate validation for this beta.
+
 ## 4.1.6-beta.5
 
 2026-12-16，Windows，Node.js 24.22.1。核心测试 37/37，Edge 模拟宿主界面 5/5，本机 Tabby 内置 XTerm 5.5.0 解析场景 9/9。覆盖时间戳总开关及单会话例外、开关切换、中文和英文、八套主题、目录与列表布局、三个查看入口、停止、恢复、重连、文件切换、局部滚动和写入失败恢复。

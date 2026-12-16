@@ -4,9 +4,9 @@
 
 Manage profiles and folders in the Tabby sidebar, control SSH logging per window, check port forwarding and choose from eight themes. Open **Settings → Session Suite** for General, Logging and Appearance settings. The interface supports English and Simplified Chinese.
 
-## 4.1.6-beta.5 for Windows, macOS and Linux
+## 4.1.6-beta.6 for Windows, macOS and Linux
 
-This beta fixes a five-second timeout when viewing logs from Session Info during sustained output. Windows is the primary test platform. Support for macOS and Linux is experimental.
+After a burst of output, opening a log from Session Info could take a long time even after the shell prompt returned. This beta speeds up log preparation by reducing repeated work on fragmented output, wrapped lines and screen redraws. Windows is the primary test platform. Support for macOS and Linux is experimental.
 
 - Toggle the sidebar with `Ctrl+Alt+S` on Windows and Linux or `⌘+⌥+S` on macOS. Custom Tabby shortcuts take precedence.
 - Use a local absolute log path or `~/TabbyLogs`. After syncing settings, reselect any directory that is invalid on the current system. Serial profiles use device names such as `COM3`, `/dev/cu.usbserial` or `/dev/ttyUSB0`. Local profiles support working directories.
@@ -35,12 +35,12 @@ Locate the plugin folder in Tabby. Quit Tabby and back up your configuration, pl
 
 ```powershell
 # Windows PowerShell
-npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm.cmd install "D:\Downloads\tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 ```sh
 # macOS / Linux
-npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.5.tgz" --save-exact --ignore-scripts --no-audit --no-fund
+npm install "$HOME/Downloads/tabby-session-manager-4.1.6-beta.6.tgz" --save-exact --ignore-scripts --no-audit --no-fund
 ```
 
 Avoid loading duplicate plugins or the former standalone logger. See [installation and rollback to 4.1.5](docs/INSTALL.md).

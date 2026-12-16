@@ -72,11 +72,32 @@ class OrderedLogFile {
     return this.closePromise;
   }
 }
+// Physical rows can wrap into one logical transcript line. Keep a cursor at
+// the start of the logical line straddling the scrollback/viewport boundary.
+function readTerminalWindow(buffer,from=0,offset=0) {
+  if(!buffer||typeof buffer.getLine!=='function'||!Number.isFinite(Number(buffer.length)))return null;
+  const top=Number(buffer.baseY)||0,cursor=top+(Number(buffer.cursorY)||0);
+  const lines=[];
+  let head=from,first=null,lastContent=-1,keep=0;
+  for(let index=from;index<buffer.length;index++){
+    const line=buffer.getLine(index);
+    if(!line)continue;
+    const text=String(line.translateToString(true)??'').replace(/\u0000/g,'');
+    if(line.isWrapped&&lines.length)lines[lines.length-1]+=text;
+    else{head=index;lines.push(text);}
+    if(index===top)first={row:head,offset:offset+lines.length-1};
+    if(text)lastContent=index;
+    if(text||index<=cursor)keep=lines.length;
+  }
+  lines.length=keep;
+  while(offset+lines.length>1&&lines.at(-1)===''&&lastContent<cursor)lines.pop();
+  return {lines,first};
+}
 function extractTerminalLines(tab) {
-  let buffer;try{const xterm=tab?.frontend?.xterm;buffer=xterm?.buffer?.active||xterm?.buffer?.normal;}catch{return null;}if(!buffer||typeof buffer.getLine!=='function'||!Number.isFinite(Number(buffer.length)))return null;
-  const rows=[];let lastContent=-1;for(let index=0;index<Number(buffer.length);index++){const line=buffer.getLine(index);if(!line)continue;let text='';try{text=String(line.translateToString(true)??'').replace(/\u0000/g,'');}catch{return null;}rows.push({text,wrapped:!!line.isWrapped,index});if(text.length)lastContent=index;}
-  const cursor=Math.max(0,Number(buffer.baseY||0)+Number(buffer.cursorY||0)),last=Math.min(rows.length-1,Math.max(cursor,lastContent));if(last<0)return [];
-  const lines=[];for(const row of rows){if(row.index>last)break;if(row.wrapped&&lines.length)lines[lines.length-1]+=row.text;else lines.push(row.text);}while(lines.length>1&&lines.at(-1)===''&&lastContent<cursor)lines.pop();return lines;
+  try{
+    const xterm=tab?.frontend?.xterm;
+    return readTerminalWindow(xterm?.buffer?.active||xterm?.buffer?.normal)?.lines??null;
+  }catch{return null;}
 }
 function createTerminalMirror(tab) {try{if(typeof tab?.__createSessionLogTerminal==='function')return tab.__createSessionLogTerminal();const source=tab?.frontend?.xterm,Terminal=source?.constructor;if(typeof Terminal!=='function'||Terminal===Object)return null;const mirror=new Terminal({...source.options,cols:Number(source.cols)||80,rows:Number(source.rows)||24,scrollback:1000000,allowProposedApi:true,convertEol:false}),service=source?._core?.unicodeService||source?._core?._unicodeService,providers=service?._providers;if(providers&&mirror.unicode?.register)for(const provider of Object.values(providers))try{if(provider?.version&&!mirror.unicode.versions.includes(provider.version))mirror.unicode.register(provider);}catch{}try{if(source.unicode?.activeVersion&&mirror.unicode?.versions?.includes(source.unicode.activeVersion))mirror.unicode.activeVersion=source.unicode.activeVersion;}catch{}return mirror;}catch{return null;}}
 function mergeTerminalLines(state,current,options={}) {
@@ -92,54 +113,90 @@ function mergeTerminalLines(state,current,options={}) {
 function linesNotCoveredBy(source,comparison) {const available=new Map();for(const line of comparison||[])available.set(line,(available.get(line)||0)+1);const unmatched=[];for(const line of source||[]){const count=available.get(line)||0;if(count)available.set(line,count-1);else unmatched.push(line);}return unmatched;}
 function mergeMutableTerminalLines(state,current) {current=Array.isArray(current)?current.map(value=>String(value??'')):[];const previous=state.terminalSnapshot||[];state.terminalArchive||=[];if(!previous.length){setSnapshot(state,current);return;}let prefix=0;while(prefix<previous.length&&prefix<current.length&&previous[prefix]===current[prefix])prefix++;if(prefix===current.length&&current.length<previous.length)return;reconcileSnapshot(state,current);}
 function linesAfterBaseline(lines,basis) {basis=Array.isArray(basis)?basis:[];if(!basis.length)return lines;if(basis.length<=lines.length&&basis.every((line,index)=>line===lines[index]))return lines.slice(basis.length);if(basis.length<=lines.length&&basis.slice(0,-1).every((line,index)=>line===lines[index])&&lines[basis.length-1].startsWith(basis.at(-1))){const continued=lines[basis.length-1].slice(basis.at(-1).length);return [...(continued?[continued]:[]),...lines.slice(basis.length)];}return linesNotCoveredBy(lines,basis);}
-// Fast path for a common SSH stream: complete printable lines appended at the
-// bottom of a normal screen. Any cursor editing, resizing, wrapping ambiguity,
-// baseline or escape sequence uses the full screen reconciliation below.
-function completeLines(text) {
-  return text.endsWith('\r\n') && !/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]|\r(?!\n)/.test(text)
-    && !/(^|[^\r])\n/.test(text);
+// Only XTerm's ordinary scrollback is immutable between writes. A trim,
+// resize, buffer change, reset or unknown screen invalidates that assumption.
+function rememberWindow(state,mirror,first) {
+  state.windowStart=null;
+  if(!first?.row)return;
+  try{
+    const history=mirror?._core?._bufferService?.buffer?.lines;
+    const anchor=history?.get?.(first.row-1);
+    if(anchor)state.windowStart={...first,history,anchor};
+  }catch{} // Private XTerm internals are optional. Use the full screen next time.
 }
-function canBatchLines(recording) {
-  const mirror=recording.mirror,buffer=mirror?.buffer?.active;
-  const screen=mirror?._core?._bufferService?.buffer;
-  // Two writes to a fixed row can represent two distinct frames. In a
-  // scrolling region (or on an unknown terminal), never collapse those frames.
-  if(!screen||screen.scrollTop!==0||screen.scrollBottom!==mirror.rows-1||
-      buffer?.type!=='normal'||recording.pendingHardBoundary||recording.reflowPending||
-      recording.altSplitMode||recording.boundaryMode||recording.fallbackParser?.escapeMode)return false;
-  if(!recording.activeBufferType)return buffer.cursorX===0&&buffer.cursorY===0&&buffer.baseY===0;
-  return appendRow(recording,buffer)!==null;
-}
-function appendRow(state,buffer) {
-  if(buffer?.type!=='normal'||buffer.cursorX!==0||state.activeBufferType!=='normal'||
-      state.pendingHardBoundary||state.reflowPending||state.activeBaseline?.length||!state.terminalSnapshot?.length||
-      state.bufferSnapshots?.normal?.length!==state.terminalSnapshot.length)return null;
-  const row=buffer.baseY+buffer.cursorY;
-  if(row!==buffer.length-1||row<1)return null;
-  const last=buffer.getLine(row);
-  if(!last||last.isWrapped||last.translateToString(true)||!buffer.getLine(row-1)?.translateToString(true))return null;
-  return row;
-}
-function appendMirrorRows(state,buffer,start,text) {
-  const end=appendRow(state,buffer);
-  if(end===null||end-start!==text.split('\n').length-1)return false;
-  const added=[];
-  for(let i=start;i<end;i++){
-    const line=buffer.getLine(i);
-    if(!line||line.isWrapped)return false;
-    added.push(line.translateToString(true).replace(/\u0000/g,''));
+function extendNormalScreen(state,mirror,buffer) {
+  const start=state.windowStart,previous=state.bufferSnapshots?.normal;
+  if(!start||start.row>buffer.baseY||start.offset>previous.length)return false;
+  try{
+    const history=mirror?._core?._bufferService?.buffer?.lines;
+    if(history!==start.history||history.get(start.row-1)!==start.anchor)return false;
+  }catch{return false;}
+  const fresh=readTerminalWindow(buffer,start.row,start.offset);
+  if(!fresh)return false;
+  const oldCount=previous.length-start.offset,tail=fresh.lines;
+  if(tail.length<oldCount)return false;
+  // Verify the old viewport before changing anything. At most the last
+  // logical line may continue across a packet, including a split CR/LF.
+  for(let i=0;i<oldCount;i++){
+    const old=previous[start.offset+i];
+    if(old===tail[i])continue;
+    if(i!==oldCount-1||!tail[i].startsWith(old))return false;
+    const last=state.terminalSnapshot.length-1;
+    if(last<0||state.terminalSnapshot[last]!==old)return false;
+    previous[start.offset+i]=state.terminalSnapshot[last]=tail[i];
+    if(!old)state.terminalSnapshotMetadata[last]=state.timestampContext;
+    if(state.persistedRows>last)state.persistedRows=null;
   }
-  for(const line of added){
+  for(let i=oldCount;i<tail.length;i++){
+    const line=tail[i];
+    previous.push(line);
     state.terminalSnapshot.push(line);
     state.terminalSnapshotMetadata.push(line?state.timestampContext:null);
-    state.bufferSnapshots.normal.push(line);
   }
+  rememberWindow(state,mirror,fresh.first);
   return true;
 }
-function mergeMirrorBuffer(state,mirror,options={}) {let active;try{active=mirror?.buffer?.active;}catch{return false;}
-  if(options.appendFrom!=null&&appendMirrorRows(state,active,options.appendFrom,options.text))return true;
-  state.persistedRows=null;state.reflowPending=false;
-  const lines=extractTerminalLines({frontend:{xterm:mirror}});if(lines===null)return false;const type=String(active?.type||(active===mirror?.buffer?.normal?'normal':'alternate')),hardBoundary=options.hardBoundary===true||state.pendingHardBoundary===true;state.bufferSnapshots||=Object.create(null);if(hardBoundary&&type==='normal'&&!lines.some(Boolean)){state.pendingHardBoundary=true;state.bufferSnapshots[type]=lines;return true;}state.pendingHardBoundary=false;if(state.activeBufferType&&state.activeBufferType!==type){archiveSnapshot(state);state.activeBufferType=type;state.activeBaseline=type==='normal'?[...(state.bufferSnapshots.normal||[])]:[];}else if(!state.activeBufferType){state.activeBufferType=type;state.activeBaseline=[];}if(type==='alternate')mergeMutableTerminalLines(state,lines);else mergeTerminalLines(state,linesAfterBaseline(lines,state.activeBaseline),{hardBoundary});state.bufferSnapshots[type]=lines;return true;}
+function mergeMirrorBuffer(state,mirror,options={}) {
+  const active=mirror?.buffer?.active;
+  const type=String(active?.type||(active===mirror?.buffer?.normal?'normal':'alternate'));
+  const hardBoundary=options.hardBoundary===true||state.pendingHardBoundary===true;
+  if(type==='normal'&&state.activeBufferType===type&&!hardBoundary&&!state.reflowPending&&
+      extendNormalScreen(state,mirror,active))return true;
+  state.windowStart=null;
+  state.persistedRows=null;
+  state.reflowPending=false;
+  const screen=readTerminalWindow(active||mirror?.buffer?.normal);
+  if(!screen)return false;
+  const lines=screen.lines;
+  state.bufferSnapshots||=Object.create(null);
+  if(hardBoundary&&type==='normal'&&!lines.some(Boolean)){
+    state.pendingHardBoundary=true;state.bufferSnapshots[type]=lines;return true;
+  }
+  state.pendingHardBoundary=false;
+  if(state.activeBufferType&&state.activeBufferType!==type){
+    archiveSnapshot(state);
+    state.activeBufferType=type;
+    state.activeBaseline=type==='normal'?[...(state.bufferSnapshots.normal||[])]:[];
+  }else if(!state.activeBufferType){
+    state.activeBufferType=type;state.activeBaseline=[];
+  }
+  if(type==='alternate')mergeMutableTerminalLines(state,lines);
+  else{
+    const basis=state.activeBaseline||[],current=linesAfterBaseline(lines,basis);
+    mergeTerminalLines(state,current,{hardBoundary});
+    // An archived command or alternate screen may hide an initial prefix.
+    // Reuse the suffix only when the baseline still covers that exact prefix
+    // and the saved screen actually represents the newly rendered lines.
+    if(lines.length>basis.length&&basis.every((line,i)=>line===lines[i]||
+        (i===basis.length-1&&lines[i].startsWith(line)))&&
+        current.length===state.terminalSnapshot.length&&
+        current.every((line,i)=>line===state.terminalSnapshot[i])){
+      rememberWindow(state,mirror,screen.first);
+    }
+  }
+  state.bufferSnapshots[type]=lines;
+  return true;
+}
 function transcriptText(state) {const body=[...serializeLines(state.terminalArchive,state.terminalArchiveMetadata),...serializeLines(state.terminalSnapshot,state.terminalSnapshotMetadata)];return state.logHeader+(body.length?body.join('\r\n')+'\r\n':'');}
 function removeView(directory, expiredBefore) {
   try {
@@ -309,33 +366,105 @@ class Recorder {
   queueFallbackText(recording,text,context=recording.timestampContext) {const run=()=>{if(recording.failed)return false;recording.timestampContext=context;return this.appendFallbackText(recording,text,context);};recording.chain=(recording.chain||Promise.resolve()).then(run,run).then(ok=>{if(ok&&!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return ok;});return recording.chain;}
   queueMirrorText(recording,text,context=recording.timestampContext) {
     if(!text||!recording)return recording?.chain||Promise.resolve(false);
-    // Combine only unstarted plain-line writes with the same rendered prefix.
-    // A view, resize, command or persistence checkpoint changes the queue tail
-    // and therefore seals the previous batch, even before its first write.
-    const plain=typeof recording.mirror?.onWriteParsed==='function'&&completeLines(text);
+    // A checkpoint, command or resize changes the queue tail and seals the
+    // current batch. Keep each input frame and its own receipt timestamp.
     const pending=recording.pendingBatch;
-    if(plain&&pending&&recording.chain===pending.promise&&pending.prefix===context?.prefix&&
+    if(pending&&pending.promise===recording.chain&&pending.parts.length<512&&
         pending.size+text.length<=MIRROR_WRITE_CHARS){
-      pending.parts.push({text,context});pending.size+=text.length;
+      pending.parts.push({text,context});
+      pending.size+=text.length;
       return pending.promise;
     }
-    const batch=plain?{prefix:context?.prefix,size:text.length,parts:[{text,context}]}:null;
-    const run=async()=>{
-      if(batch&&recording.pendingBatch===batch)recording.pendingBatch=null;
-      if(!batch||batch.parts.length===1)return this.writeMirrorText(recording,text,context);
-      if(canBatchLines(recording)){
-        return this.writeMirrorText(recording,batch.parts.map(item=>item.text).join(''),context);
-      }
-      for(const part of batch.parts)if(!await this.writeMirrorText(recording,part.text,part.context))return false;
-      return true;
+    const batch={size:text.length,parts:[{text,context}]};
+    const run=()=>{
+      if(recording.pendingBatch===batch)recording.pendingBatch=null;
+      return this.writeMirrorBatch(recording,batch.parts);
     };
     recording.chain=(recording.chain||Promise.resolve()).then(run,run);
-    if(batch){batch.promise=recording.chain;recording.pendingBatch=batch;}
+    if(typeof recording.mirror?.onWriteParsed==='function'){
+      batch.promise=recording.chain;
+      recording.pendingBatch=batch;
+    }
     return recording.chain;
   }
-  async writeMirrorText(recording,text,context) {
-    if(recording.failed)return false;recording.timestampContext=context;if(recording.fallbackMode||!recording.mirror){const appended=await this.appendFallbackText(recording,text);if(appended&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return appended;}const chunks=splitMirrorWrites(recording,text);let fallbackAt=chunks.length,fallbackPlain='',switchToFallback=false;recording.fallbackParser||={escapeMode:0};for(let index=0;index<chunks.length;index++){const chunk=chunks[index],plainChunk=this.normalizeOutput(chunk,recording.fallbackParser),trackerBefore=installMirrorTrimTracking(recording.mirror),normalBefore=Number(trackerBefore?.normal)||0,alternateBefore=Number(trackerBefore?.alternate)||0,active=recording.mirror?.buffer?.active,activeType=String(active?.type||(active===recording.mirror?.buffer?.normal?'normal':'alternate')),alternateUnobservable=activeType==='alternate'&&!trackerBefore?.subscriptions?.alternate;if(normalBefore>(recording.normalTrimSeen||0)||alternateBefore>(recording.alternateTrimSeen||0)||alternateUnobservable||!ensureMirrorCapacity(recording.mirror)){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}const appendFrom=!recording.altSplitMode&&!recording.boundaryMode&&completeLines(chunk)?appendRow(recording,active):null;
-    const hardBoundary=consumeHardScreenBoundary(recording,chunk),ok=await new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);},timer=setTimeout(()=>finish(false),5000);try{recording.mirror.write(chunk,()=>finish(true));}catch{finish(false);}}),trackerAfter=installMirrorTrimTracking(recording.mirror),normalAfter=Number(trackerAfter?.normal)||0,alternateAfter=Number(trackerAfter?.alternate)||0;if(!ok||normalAfter>normalBefore||alternateAfter>alternateBefore||!mergeMirrorBuffer(recording,recording.mirror,{hardBoundary,appendFrom,text:chunk})){fallbackAt=index;fallbackPlain=plainChunk;switchToFallback=true;break;}recording.normalTrimSeen=normalAfter;recording.alternateTrimSeen=alternateAfter;}if(switchToFallback){const mirror=recording.mirror;recording.mirror=null;recording.fallbackMode=true;try{mirror?.dispose?.();}catch{}if(!await recording.writer.replace(transcriptText(recording)))return false;recording.fallbackLine={atStart:true};if(fallbackPlain&&!await recording.writer.append(decorateFallback(recording,fallbackPlain,context)))return false;for(let index=fallbackAt+1;index<chunks.length;index++)if(!await this.appendFallbackText(recording,chunks[index]))return false;}if(!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return !recording.failed;
+  async writeMirrorBatch(recording,parts) {
+    if(recording.failed)return false;
+    let partIndex=0,chunks=[],chunkIndex=0,context;
+    if(recording.mirror&&!recording.fallbackMode){
+      recording.fallbackParser||={escapeMode:0};
+      // Queue the next frame from the previous XTerm callback. XTerm can then
+      // use its own time slicing instead of starting a new timer per fragment.
+      // Reconcile each frame before the next write, even for cursor rewrites.
+      const failedText=await new Promise(resolve=>{
+        const next=()=>{
+          if(chunkIndex===chunks.length){
+            if(partIndex===parts.length||recording.failed){resolve(null);return;}
+            const part=parts[partIndex++];
+            context=recording.timestampContext=part.context;
+            chunks=splitMirrorWrites(recording,part.text);
+            chunkIndex=0;
+          }
+          const chunk=chunks[chunkIndex++];
+          const plain=this.normalizeOutput(chunk,recording.fallbackParser);
+          const mirror=recording.mirror,tracker=installMirrorTrimTracking(mirror);
+          const normal=Number(tracker?.normal)||0,alternate=Number(tracker?.alternate)||0;
+          let isAlternate;
+          try{
+            const active=mirror?.buffer?.active;
+            isAlternate=active?.type?active.type==='alternate':active!==mirror?.buffer?.normal;
+          }catch{
+            // A disposed screen can fail between two frames in the callback
+            // chain. Complete the pending view via the append-only recorder.
+            resolve(plain);return;
+          }
+          if(normal>(recording.normalTrimSeen||0)||alternate>(recording.alternateTrimSeen||0)||
+              (isAlternate&&!tracker?.subscriptions?.alternate)||!ensureMirrorCapacity(mirror)){
+            resolve(plain);return;
+          }
+          const hardBoundary=consumeHardScreenBoundary(recording,chunk);
+          let done=false,synchronous=true;
+          const finish=ok=>{
+            if(done)return;
+            done=true;
+            clearTimeout(timer);
+            try{
+              const after=installMirrorTrimTracking(mirror);
+              if(!ok||(after?.normal||0)>normal||(after?.alternate||0)>alternate||
+                  !mergeMirrorBuffer(recording,mirror,{hardBoundary})){
+                resolve(plain);return;
+              }
+              recording.normalTrimSeen=normal;
+              recording.alternateTrimSeen=alternate;
+            }catch{resolve(plain);return;}
+            if(synchronous)Promise.resolve().then(next);
+            else next();
+          };
+          const timer=setTimeout(()=>finish(false),5000);
+          try{mirror.write(chunk,()=>finish(true));}catch{finish(false);}
+          synchronous=false;
+        };
+        next();
+      });
+      if(failedText!==null){
+        const mirror=recording.mirror;
+        recording.mirror=null;recording.windowStart=null;recording.fallbackMode=true;
+        try{mirror?.dispose?.();}catch{}
+        if(!await recording.writer.replace(transcriptText(recording)))return false;
+        recording.fallbackLine={atStart:true};
+        if(failedText&&!await recording.writer.append(decorateFallback(recording,failedText,context)))return false;
+        for(;chunkIndex<chunks.length;chunkIndex++){
+          if(!await this.appendFallbackText(recording,chunks[chunkIndex],context))return false;
+        }
+      }
+    }
+    // A mirror failure may occur in the middle of a multi-frame batch.
+    for(;partIndex<parts.length;partIndex++){
+      const part=parts[partIndex];
+      recording.timestampContext=part.context;
+      if(!await this.appendFallbackText(recording,part.text,part.context))return false;
+    }
+    if(!recording.failed&&!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);
+    return !recording.failed;
   }
   timestampContextFor(tab) {
     const cfg=this.config.store?.autoSessionLogger||{},settings=getTimestampSettings(cfg.__timestampPending||cfg,String(tab.profile?.id||'')),receivedAt=this.now();
@@ -355,7 +484,7 @@ class Recorder {
       emit(String(data??''),current);
     }
   }
-  queueCommandAnnotation(recording,command) {const annotation='['+new Date().toISOString()+'] [COMMAND] '+command;recording.chain=(recording.chain||Promise.resolve()).then(async()=>{if(recording.mirror){recording.persistedRows=null;archiveSnapshot(recording);appendArchive(recording,[annotation],[{prefix:'',receivedAt:null}]);recording.activeBaseline=[...(recording.bufferSnapshots?.[recording.activeBufferType]||[])];if(!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return true;}recording.fallbackLine={atStart:true};return recording.writer.append('\r\n'+annotation+'\r\n');});return recording.chain;}
+  queueCommandAnnotation(recording,command) {const annotation='['+new Date().toISOString()+'] [COMMAND] '+command;recording.chain=(recording.chain||Promise.resolve()).then(async()=>{if(recording.mirror){recording.windowStart=null;recording.persistedRows=null;archiveSnapshot(recording);appendArchive(recording,[annotation],[{prefix:'',receivedAt:null}]);recording.activeBaseline=[...(recording.bufferSnapshots?.[recording.activeBufferType]||[])];if(!recording.persistTimer)recording.persistTimer=setTimeout(()=>void this.persistRecording(recording),250);return true;}recording.fallbackLine={atStart:true};return recording.writer.append('\r\n'+annotation+'\r\n');});return recording.chain;}
   persistRecording(recording,snapshot) {
     if(!recording||recording.closed||recording.failed)return Promise.resolve(false);
     clearTimeout(recording.persistTimer);recording.persistTimer=null;
@@ -400,7 +529,7 @@ class Recorder {
       clearTimeout(recording.persistTimer);recording.persistTimer=null;
       await recording.writer.close();
       try{recording.mirror?.dispose?.();}catch{}
-      recording.mirror=null;recording.failureCleaned=true;
+      recording.mirror=null;recording.windowStart=null;recording.failureCleaned=true;
     });
     return recording.failureCleanup;
   }
@@ -413,7 +542,7 @@ class Recorder {
       if(state.sessionKey===key&&state.recording===recording){state.errorCode='WRITE_LOG_FAILED';this._unsubscribeRecording(state);state.previousMode=state.recordingMode;state.savedTranscript=null;state.failedRecovery={file,logHeader:recording.logHeader,cleanup,recording};state.stream=null;state.recording=null;state.outputPath=null;state.recordingMode='none';}
     };let recoveryLine;
     try{const position=mode==='resume'?fs.fstatSync(fd).size:0;if(mode==='resume'&&state.failedRecovery?.file===file){const last=Buffer.alloc(1);if(position&&fs.readSync(fd,last,0,1,position-1)!==1)throw Error('LOG_TAIL_UNREADABLE');recoveryLine={atStart:position===0||last[0]===10};}writer=new OrderedLogFile(fd,file,position,fail);}catch{try{fs.closeSync(fd);}catch{}return {ok:false,code:'WRITE_LOG_FAILED'};}
-    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite 4.1.6-beta.5','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,viewPending:null,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
+    const saved=mode==='resume'?(recoveryLine?{logHeader:state.failedRecovery.logHeader,fallbackMode:true,fallbackLine:recoveryLine}:state.savedTranscript):null,p=tab.profile||{},o=p.options||{},recordingMode=mode==='resume'?(state.previousMode||'automatic'):mode,header=saved?.logHeader||['='.repeat(72),'Session    : '+(p.name||'SSH'),'Profile ID : '+(p.id||'unsaved'),'Profile Tag: '+profileLogTag(p.id),'Host       : '+(o.host||''),'Port       : '+(o.port||22),'User       : '+(o.user||o.username||''),'Mode       : '+recordingMode,'Start      : '+new Date().toISOString(),'Plugin     : Session Suite 4.1.6-beta.6','='.repeat(72),''].join('\r\n')+'\r\n',mirror=saved?.fallbackMode?null:createTerminalMirror(tab);recording={writer,mirror,fallbackMode:!!saved?.fallbackMode||!mirror,decoder:new StringDecoder('utf8'),fallbackParser:{escapeMode:0},chain:Promise.resolve(),persistTimer:null,closed:false,logHeader:header,terminalArchive:saved?[...(saved.terminalArchive||[]),...(saved.terminalSnapshot||[])]:[],terminalArchiveMetadata:saved?[...(saved.terminalArchiveMetadata||[]),...(saved.terminalSnapshotMetadata||[])]:[],terminalSnapshot:[],terminalSnapshotMetadata:[],fallbackLine:saved?.fallbackLine?{...saved.fallbackLine}:{atStart:true}};Object.assign(state,{stream:writer,recording,viewPending:null,outputPath:file,lastOutputPath:file,recordingMode,errorCode:'',temporarilyStopped:false,lastOutputAt:0,failedRecovery:null});if(!saved)void writer.append(header);
     const sub=(event,fn)=>{if(event?.subscribe)state.recordingSubscriptions.push(event.subscribe(fn));};sub(session.output$,data=>{if(state.recording===recording&&state.stream===writer)this.queueTerminalOutput(state,data);});let input;try{input=tab.input$;}catch{}sub(input,data=>{if(state.recording!==recording||state.stream!==writer)return;if(committedLoggingConfig(this.config).recordCommands!==true||this.config.store?.autoSessionLogger?.recordCommands!==true){state.command='';return;}for(const c of Buffer.isBuffer(data)?data.toString('utf8'):String(data)){if(c==='\r'||c==='\n'){if(state.command)void this.queueCommandAnnotation(recording,state.command);state.command='';}else if(c==='\b'||c==='\x7f')state.command=state.command.slice(0,-1);else if(c>=' '&&state.command.length<8192)state.command+=c;}});let resize;try{resize=tab.resize$;}catch{}sub(resize,event=>{if(state.recording!==recording||!recording.mirror?.resize)return;recording.chain=recording.chain.then(()=>{recording.reflowPending=true;try{recording.mirror.resize(Number(event?.columns)||80,Number(event?.rows)||24);}catch{}return true;});});
     return {ok:true,path:file};
   }
